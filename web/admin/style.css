@@ -1089,3 +1089,75 @@ nav.tabs.v2 .badge { top: 2px; right: calc(50% - 22px); background: #E7826B; col
 .appr-strip .d { font-size: 13px; color: var(--text-2); }
 .appr-strip .go { font-size: 24px; color: #F2A592; }
 .money-seg { margin-top: 14px; }
+
+/* ===== Shop rooms (1 Dec 2026): Aaj, Counter, Orders, Godown, Hisaab / Team ===== */
+header.top { gap: 10px; }
+.ask-pill { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 999px;
+  background: var(--bg-2); border: 1px solid rgba(255, 255, 255, .12); color: #9EA3B3; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ask-pill .ask-ico, .ask-pill .ask-mic { display: flex; color: var(--lime); flex-shrink: 0; }
+.ask-pill .ask-ico svg, .ask-pill .ask-mic svg { width: 16px; height: 16px; }
+.ask-pill .ask-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header.top .brand-full .brand-logo { max-width: 108px; }
+@media (max-width: 380px) { header.top .team-tag { display: none; } }
+header.top #gsBtn.bell { display: none; }
+
+nav.tabs.rooms { align-items: center; }
+nav.tabs.rooms button { font-size: 11px; font-weight: 700; padding: 8px 0 6px; }
+nav.tabs.rooms button.on { background: var(--lime); color: #0A0D00; }
+nav.tabs.rooms button.on .ico, nav.tabs.rooms button.on .ico svg { color: #0A0D00; }
+
+.room-title { font-style: italic; color: var(--room); margin-bottom: 0; }
+.room .sub { margin-top: 0; }
+.fit-switch { display: flex; gap: 6px; margin: 12px 0 0; padding: 4px; border-radius: 16px; background: var(--bg-2); border: 1px solid rgba(255, 255, 255, .08); }
+.fit-switch button { flex: 1; height: 40px; border: 0; border-radius: 12px; background: none; color: var(--text-2); font: inherit; font-size: 13.5px; font-weight: 700; }
+.fit-switch button.on { background: var(--blue); color: #0A0D1F; }
+.fit-switch button[disabled] { color: #6B7080; }
+.fit-switch button small { font-size: 10px; font-weight: 600; }
+.room-stats { display: flex; gap: 8px; margin-top: 10px; }
+.room-stats > div { flex: 1; padding: 10px 12px; border-radius: 16px; background: var(--bg-2); border: 1px solid rgba(255, 255, 255, .07); }
+.room-stats span { display: block; font-size: 11.5px; color: #9EA3B3; font-weight: 600; }
+.room-stats b { font-size: 18px; font-weight: 800; }
+.room-stats b.warn { color: #F2A592; }
+.room-hero { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 12px; padding: 14px 16px; border-radius: 20px; border: 0;
+  background: var(--room); color: #0A0D00; font: inherit; text-align: left; }
+.room-hero:active { transform: scale(.98); }
+.room-hero .rh-ico { width: 44px; height: 44px; border-radius: 14px; background: rgba(0, 0, 0, .12); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.room-hero .rh-ico svg { width: 24px; height: 24px; }
+.room-hero .rh-t { display: flex; flex-direction: column; }
+.room-hero b { font-size: 17px; }
+.room-hero .rh-t span { font-size: 12.5px; font-weight: 600; opacity: .75; }
+.room-hero .mt-badge { position: absolute; top: 12px; right: 12px; }
+.room-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.room-tiles button { position: relative; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 12px; border-radius: 16px;
+  background: var(--bg-2); border: 1px solid rgba(255, 255, 255, .07); color: var(--text); font: inherit; text-align: left; }
+.room-tiles button:active { transform: scale(.97); }
+.room-tiles .mt-ico, .tg-row .mt-ico, .gs-feat .mt-ico { width: 36px; height: 36px; flex-shrink: 0; border-radius: 11px; background: var(--bg-3); color: var(--room, var(--lime));
+  display: flex; align-items: center; justify-content: center; }
+.room-tiles .mt-ico svg, .tg-row .mt-ico svg, .gs-feat .mt-ico svg { width: 19px; height: 19px; }
+.room-tiles .rt-t { display: flex; flex-direction: column; min-width: 0; }
+.room-tiles .rt-t b { font-size: 13.5px; line-height: 1.2; }
+.room-tiles .rt-t span { font-size: 11.5px; color: #9EA3B3; line-height: 1.25; }
+.room-tiles .mt-badge { position: absolute; top: 6px; right: 6px; }
+
+.h2-n { font-size: 12px; font-weight: 600; color: #9EA3B3; text-transform: none; letter-spacing: 0; }
+.tg-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; --room: #F29BD0; }
+.tg-row button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 0; background: none; border: 0; color: var(--text-2); font: inherit; font-size: 11px; font-weight: 600; text-align: center; line-height: 1.2; }
+.tg-row .mt-ico { width: 46px; height: 46px; border-radius: 15px; border: 1px solid rgba(255, 255, 255, .08); }
+
+.gs-bar { position: relative; }
+.gs-mic { flex-shrink: 0; width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--lime); color: #0A0D00; display: flex; align-items: center; justify-content: center; }
+.gs-mic svg { width: 18px; height: 18px; }
+.gs-mic.on { animation: micPulse 1s ease-in-out infinite; }
+@keyframes micPulse { 50% { box-shadow: 0 0 0 8px rgba(199, 255, 0, .25); } }
+.gs-tries { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.gs-tries button { height: 36px; padding: 0 14px; border-radius: 999px; background: var(--bg-2); border: 1px solid rgba(255, 255, 255, .1); color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; }
+.gs-feat { display: flex; align-items: center; gap: 12px; --room: var(--lime); }
+.gs-feat.best { border-color: rgba(199, 255, 0, .45); background: rgba(199, 255, 0, .06); }
+/* header room for the ask bar */
+header.top { display: flex !important; justify-content: flex-start; }
+header.top .team-tag { display: none; }
+header.top .brand-full { flex: 0 0 auto; }
+header.top .brand-full .brand-logo { max-width: 92px; height: auto; }
+header.top .ask-pill { flex: 1 1 150px; }
+header.top .top-right { flex: 0 0 auto; gap: 6px; }
+header.top .me-chip { padding-left: 10px; padding-right: 10px; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

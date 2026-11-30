@@ -388,21 +388,108 @@
   }
 
   // ================================================================ ONE SEARCH: orders, customers, tees, vendors
-  async function openSearch() {
+  // ---------- strong search: features + data, Hinglish words, small typos, voice
+  const HINGLISH = {
+    hisaab: 'books accounts partner', hisab: 'books accounts partner', paisa: 'money', paise: 'money', rupay: 'money', maal: 'stock', kapda: 'stock tee',
+    bikri: 'sales', becha: 'sales', aaj: 'today', chhutti: 'leave', chutti: 'leave', pagar: 'salary', tankhwa: 'salary', kharcha: 'expense', kharch: 'expense',
+    galla: 'cash', wapas: 'return', vapas: 'return', grahak: 'customer', dukan: 'store', dukaan: 'store', lagat: 'cost', munafa: 'profit', fayda: 'profit',
+    nuksan: 'loss', bhejo: 'send', chapo: 'print', chhapo: 'print', tshirt: 'tee', tshirts: 'tee', tees: 'tee', 't-shirt': 'tee', kharab: 'damage',
+    aaya: 'receive', naya: 'new', nayi: 'new', slip: 'payslip', bill: 'bill', parcel: 'order', courier: 'order',
+  };
+  const FILLER = new Set(['ka', 'ki', 'ke', 'karo', 'kar', 'do', 'de', 'the', 'a', 'an', 'of', 'for', 'to', 'my', 'me', 'please', 'plz', 'show', 'open', 'kholo', 'dikhao', 'hai', 'kaha', 'kahan', 'where', 'is']);
+  const SIZE_WORDS = new Set(['xs', 's', 'm', 'l', 'xl', 'xxl', '2xl', '3xl', '4xl', '5xl', '6xl', '7xl']);
+  const lev1 = (a, b) => { // true when a and b differ by at most one letter (typo)
+    if (a === b) return true; if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0, j = 0, d = 0;
+    while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+    return d + (a.length - i) + (b.length - j) <= 1;
+  };
+  const swap1 = (a, b) => { // "recieve" ~ "receive": two neighbouring letters swapped
+    if (a.length !== b.length) return false;
+    const diff = [...a].map((ch, i) => (ch === b[i] ? -1 : i)).filter((i) => i >= 0);
+    return diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]];
+  };
+  // each typed word becomes a group of alternatives: "hisaab" → [hisaab, books, accounts, partner]
+  const groupsOf = (raw) => raw.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter((w) => w && !FILLER.has(w))
+    .map((w) => (HINGLISH[w] ? [w, ...HINGLISH[w].split(' ')] : [w]));
+  const tokensOf = (raw) => groupsOf(raw).flat();
+  const wordHit = (tok, words) => words.some((w) => {
+    if (w.startsWith(tok) || (tok.length >= 3 && w.includes(tok))) return true;
+    if (tok.length < 5 || w.length < 5) return false; // short words: exact only, avoids "black" ~ "back"
+    return lev1(tok, w) || swap1(tok, w.slice(0, tok.length)) || (tok.length >= 6 && lev1(tok, w.slice(0, tok.length)));
+  });
+  function featureIndex() {
+    const P = isPartner();
+    const list = [];
+    Object.entries(ROOMS).forEach(([rk, R]) => {
+      if (R.p && !P) return;
+      [R.hero, ...R.tiles].filter(seeTile).forEach((t) => list.push({ ...t, room: R.name, rk }));
+    });
+    const extra = [
+      T('Check in', 'Selfie and time for today', 'cal', 'tab:home', { e: 1, kw: 'check in attendance punch selfie hazri' }),
+      T('Ask for leave', 'Partners approve it', 'leave', 'more:hr', { kw: 'leave chhutti holiday off' }),
+      T('Hand over cash', 'Give store cash to a partner', 'hand', 'more:cash', { kw: 'hand over cash give partner' }),
+      T('Sales by person', 'Who sold how much', 'chart', 'rep:people', { p: 1, kw: 'person staff seller' }),
+      T('Slow stock', 'Tees that are not moving', 'chart', 'rep:deadstock', { p: 1, kw: 'dead slow stock not selling' }),
+      T('Monthly report', 'One page for the month', 'chart', 'rep:monthly', { p: 1, kw: 'month monthly summary whatsapp' }),
+      T('Ads & influencers report', 'Spend and what it brought', 'chart', 'rep:ads', { p: 1, kw: 'ads meta campaign spend' }),
+      T('Cash forecast', 'Next 3 months', 'chart', 'rep:forecast', { p: 1, kw: 'forecast future cash next months' }),
+      T('Investor view', 'Ownership and capital', 'chart', 'rep:investor', { p: 1, kw: 'investor ownership capital' }),
+      T('Profit per tee', 'Oversized vs Regular fit', 'tag', 'rep:profit', { p: 1, kw: 'profit per tee margin oversized regular' }),
+      T('Best sellers', 'What sells most', 'star', 'rep:demand', { kw: 'best seller top demand popular' }),
+    ].filter(seeTile).map((t) => ({ ...t, room: ROOM_NAME[t.to.startsWith('rep:') ? (P ? 'hisaab' : 'team') : t.to === 'more:hr' ? 'team' : 'counter'] || 'Aaj', rk: 'x' }));
+    if (P) { // partner names find their share: "Jigar ka hisaab"
+      const names = (state.members || []).map((m) => (m.name || '').toLowerCase()).join(' ');
+      list.forEach((t) => { if (t.to === 'more:partners') t.kw = `${t.kw} ${names}`; });
+    }
+    return [...list, ...extra];
+  }
+  function rankFeatures(groups) {
+    const real = groups.filter((g) => !SIZE_WORDS.has(g[0]) && !/^\d+$/.test(g[0]));
+    if (!real.length) return [];
+    return featureIndex().map((t) => {
+      // match on the name, its keywords and its room (not the description, which caused false hits)
+      const words = `${t.label} ${t.kw || ''} ${t.room}`.toLowerCase().split(/[^a-z0-9&]+/).filter(Boolean);
+      const lab = t.label.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      let hit = 0, score = 0;
+      real.forEach((g) => { if (g.some((k) => wordHit(k, words))) { hit++; score += g.some((k) => wordHit(k, lab)) ? 6 : 2; } });
+      return { t, hit, score: hit * 20 + score + (lab[0] && real[0].some((k) => lab[0].startsWith(k)) ? 5 : 0) };
+    }).filter((x) => x.hit && x.hit >= Math.ceil(real.length / 2))
+      .sort((x, y) => y.score - x.score).slice(0, 6);
+  }
+
+  async function openSearch(opts = {}) {
     const body = panel(`
       <div class="gs-bar"><span class="gs-ico">${ICON.search}</span><input id="gsIn" type="search" enterkeyhint="search" autocomplete="off"
-        placeholder="Order no, name, phone, tee, vendor…" aria-label="Search everything"></div>
-      <div id="gsOut"><p class="hint gs-hint">Search orders, customers, tees${isPartner() ? ', vendors and vendor visits' : ' and vendors'}. Type at least 2 letters.</p></div>`);
+        placeholder="Feature, order no, name, phone, tee…" aria-label="Search everything">
+        ${SR ? `<button class="gs-mic" id="gsMic" aria-label="Speak">${svgI('M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3', 2)}</button>` : ''}</div>
+      <div id="gsOut"></div>`);
     const input = body.querySelector('#gsIn'); const out = body.querySelector('#gsOut');
-    setTimeout(() => input.focus(), 60);
+    const tries = isPartner() ? ['QR tag', 'Jigar ka hisaab', 'payslip', 'PO WhatsApp', 'aaj ki sale', 'black XL'] : ['QR tag', 'check in', 'chhutti', 'expense', 'aaj ki sale', 'black XL'];
+    const idle = () => { out.innerHTML = `<p class="hint gs-hint">Find any feature, order, customer, tee or vendor. English or Hinglish, small spelling mistakes are fine.</p>
+      <div class="gs-tries">${tries.map((x) => `<button data-try="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+      out.querySelectorAll('[data-try]').forEach((b) => { b.onclick = () => { input.value = b.dataset.try; run(); }; }); };
+    idle();
+    if (!opts.voice) setTimeout(() => input.focus(), 60);
     if (!state.stock || !state.stock.length) loadStock().catch(() => {});
     let timer = 0; let seq = 0;
     const like = (t) => `%${t.replace(/[%_,()*]/g, ' ').trim()}%`;
     const run = async () => {
       const raw = input.value.trim(); const my = ++seq;
-      if (raw.length < 2) { out.innerHTML = '<p class="hint gs-hint">Type at least 2 letters.</p>'; return; }
-      out.innerHTML = '<div class="empty loading">Searching…</div>';
-      const L = like(raw); const digits = raw.replace(/\D/g, '');
+      if (raw.length < 2) { idle(); return; }
+      const toks = tokensOf(raw);
+      const feats = rankFeatures(groupsOf(raw));
+      const featHtml = feats.length ? `<div class="gs-sec"><div class="gs-h">Go to<span>${feats.length}</span></div>${feats.map((x, i) => `
+        <button class="gs-row gs-feat${i === 0 ? ' best' : ''}" data-f="${i}"><span class="mt-ico">${svgI(MI[x.t.icon] || MI.chart)}</span><span class="work-main"><b>${esc(x.t.label)}</b><small>${esc(x.t.room)} · ${esc(x.t.hint)}</small></span></button>`).join('')}</div>` : '';
+      out.innerHTML = `${featHtml}<div id="gsData"><div class="empty loading">Searching…</div></div>`;
+      const wireFeats = () => out.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { closePanel(); openTile(feats[Number(b.dataset.f)].t); }; });
+      wireFeats();
+      // data search: digits → order no / phone; words → longest word for names
+      const raw0 = raw.toLowerCase();
+      const digits = raw.replace(/\D/g, '');
+      const words = raw0.split(/\s+/).filter((w) => w.length >= 2 && !FILLER.has(w) && !SIZE_WORDS.has(w) && !/^\d+$/.test(w));
+      const key = digits.length >= 3 && !words.length ? digits : (words.sort((x, y) => y.length - x.length)[0] || raw0);
+      const L = like(key);
       const ph = digits.length >= 4 ? `,customer_phone.ilike.%${digits}%` : '';
       const safe = (p) => p.catch(() => []);
       const [orders, customers, vendors, visits] = await Promise.all([
@@ -414,78 +501,120 @@
         isPartner() ? safe(q(sb.from('vendor_visits').select('*').or(`name.ilike.${L},city.ilike.${L},contact_person.ilike.${L}`).order('visited_on', { ascending: false }).limit(6))) : [],
       ]);
       if (my !== seq) return;
-      const t = raw.toLowerCase();
-      const tees = [...new Map((state.stock || []).filter((v) => v.product_active !== false && [v.product_name, v.sku, v.colour].some((x) => (x || '').toLowerCase().includes(t)))
-        .map((v) => [v.product_id, v])).values()].slice(0, 8)
-        .map((v) => ({ ...v, pcs: state.stock.filter((x) => x.product_id === v.product_id && x.active).reduce((s, x) => s + Math.max(0, x.stock), 0) }));
+      // tees: every word must match the tee (name, code, colour, fit) and size words pick the sizes
+      const sizeToks = raw0.split(/\s+/).filter((w) => SIZE_WORDS.has(w)).map((w) => w.toUpperCase().replace(/^2XL$/, 'XXL'));
+      const teeToks = toks.filter((w) => !SIZE_WORDS.has(w) && !FILLER.has(w) && !['tee', 'stock', 'qr', 'tag', 'price'].includes(w));
+      const fitWord = (v) => (v.fit === 'regular' ? 'regular fit' : 'oversized');
+      const byProduct = new Map();
+      (state.stock || []).filter((v) => v.product_active !== false).forEach((v) => {
+        const hay = `${v.product_name} ${v.sku || ''} ${v.colour || ''} ${fitWord(v)} ${v.category || ''}`.toLowerCase();
+        const hayW = hay.split(/[^a-z0-9]+/).filter(Boolean);
+        if (teeToks.length && !teeToks.every((k) => hay.includes(k) || wordHit(k, hayW))) return;
+        if (!teeToks.length && !sizeToks.length) return;
+        if (sizeToks.length && !sizeToks.includes(String(v.size).toUpperCase())) return;
+        const g = byProduct.get(v.product_id) || { v, pcs: 0, sizes: [] };
+        g.pcs += Math.max(0, Number(v.stock) || 0); g.sizes.push(`${v.colour ? `${v.colour} ` : ''}${v.size}: ${Math.max(0, Number(v.stock) || 0)}`);
+        byProduct.set(v.product_id, g);
+      });
+      const tees = [...byProduct.values()].slice(0, 8);
       const sec = (title, n, html) => (n ? `<div class="gs-sec"><div class="gs-h">${title}<span>${n}</span></div>${html}</div>` : '');
       const row = (attr, main, sub, side = '') => `<button class="gs-row" ${attr}><span class="work-main"><b>${main}</b><small>${sub}</small></span>${side ? `<span class="gs-side">${side}</span>` : ''}</button>`;
       const html = [
         sec('Orders', orders.length, orders.map((o) => row(`data-o="${o.id}"`, `${esc(o.order_no)} · ${esc(o.customer_name || 'Walk-in')}`,
           `${esc(day(o.created_at))} · ${o.pieces} pc${o.customer_phone ? ` · ${esc(o.customer_phone)}` : ''}`, `${esc(inr(o.total))}<small>${esc(o.status)}</small>`)).join('')),
+        sec('Tees', tees.length, tees.map((g) => row(`data-p="${g.v.product_id}"`, esc(g.v.product_name),
+          `${esc(fitWord(g.v) === 'oversized' ? 'Oversized' : 'Regular fit')}${sizeToks.length ? ` · ${esc(g.sizes.slice(0, 4).join(', '))}` : g.v.sku ? ` · ${esc(g.v.sku)}` : ''}`, `${g.pcs} pcs<small>${esc(inr(g.v.price))}</small>`)).join('')),
         sec('Customers', customers.length, customers.map((c) => row(`data-c="${esc(c.phone || c.name)}"`, esc(c.name || 'No name'),
           `${esc(c.phone || '')} · ${c.orders} order${c.orders === 1 ? '' : 's'}`, `${esc(inr(c.spend))}<small>see orders</small>`)).join('')),
-        sec('Tees', tees.length, tees.map((v) => row(`data-p="${v.product_id}"`, esc(v.product_name),
-          `${esc(v.fit === 'regular' ? 'Regular fit' : 'Oversized')}${v.line === 'plain' ? ' · Pure Essence' : ''}${v.sku ? ` · ${esc(v.sku)}` : ''}`, `${v.pcs} pcs<small>${esc(inr(v.price))}</small>`)).join('')),
         sec('Vendors', vendors.length, vendors.map((v) => row(`data-v="${v.id}"`, esc(v.name), `${esc(v.code || '')}${v.city ? ` · ${esc(v.city)}` : ''}${v.phone ? ` · ${esc(v.phone)}` : ''}`)).join('')),
         sec('Vendor visits', visits.length, visits.map((r) => row(`data-vv="${r.id}"`, esc(r.name), `${esc(r.city)} · ${esc(day(r.visited_on))}${r.kind ? ` · ${esc(r.kind)}` : ''}`,
           r.verdict ? esc(VERDICT[r.verdict][0]) : '')).join('')),
       ].join('');
-      out.innerHTML = html || `<div class="empty">Nothing found for “${esc(raw)}”.</div>`;
+      const dataEl = out.querySelector('#gsData');
+      dataEl.innerHTML = html || (feats.length ? '' : `<div class="empty">Nothing found for “${esc(raw)}”. Try one word, an order number or a phone number.</div>`);
       out.querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => { closePanel(); openOrder(Number(b.dataset.o)); }; });
       out.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { input.value = b.dataset.c; run(); }; });
       out.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { closePanel(); state.tab = 'stock'; state.view = null; render(); setTimeout(() => openProductForm(Number(b.dataset.p)), 300); }; });
       out.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => { const v = vendors.find((x) => x.id === Number(b.dataset.v)); closePanel(); if (isPartner() || v.created_by === state.me.id) vendorForm(v, () => {}); else { state.poTab = 'vendors'; go('more', 'po'); } }; });
       out.querySelectorAll('[data-vv]').forEach((b) => { b.onclick = () => { const r = visits.find((x) => x.id === Number(b.dataset.vv)); closePanel(); openVisit(r, () => { if (state.view === 'visits') render(); }); }; });
     };
-    input.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 250); };
+    input.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 220); };
     input.onkeydown = (e) => { if (e.key === 'Enter') { clearTimeout(timer); run(); input.blur(); } };
+    // voice: Chrome on Android/desktop; hidden where the phone's browser cannot listen
+    const mic = body.querySelector('#gsMic');
+    const listen = () => {
+      if (!SR) return;
+      const rec = new SR(); rec.lang = 'en-IN'; rec.interimResults = true; rec.maxAlternatives = 1;
+      mic.classList.add('on'); input.placeholder = 'Listening… say it in English or Hinglish';
+      rec.onresult = (e) => { input.value = [...e.results].map((r) => r[0].transcript).join(' '); if (e.results[e.results.length - 1].isFinal) run(); };
+      rec.onerror = () => { toast('Could not hear. Type instead, or allow the microphone.', true); };
+      rec.onend = () => { mic.classList.remove('on'); input.placeholder = 'Feature, order no, name, phone, tee…'; };
+      try { rec.start(); } catch (_) { mic.classList.remove('on'); }
+    };
+    if (mic) mic.onclick = listen;
+    if (opts.voice) listen();
   }
 
   // ================================================================ shell
   const ALL_TABS = [['home', 'Home'], ['stock', 'Stock'], ['orders', 'Orders'], ['sales', 'Sales'], ['store', 'Store'], ['finance', 'Finance'], ['reports', 'Reports'], ['more', 'More']];
-  // Bottom bar: 5 buttons. Partners: Home, Orders, Bill, Money, More. Employee: Home, Orders, Bill, Stock, More.
-  // Everything else lives in More (category chips). Tabs reached from More highlight "More".
+  // Bottom bar = the rooms of the shop. Partners: Aaj, Counter, Orders, Godown, Hisaab. Mahendra: Aaj, Counter, Orders, Godown, Team.
   const tabsFor = () => (isPartner()
-    ? [['home', 'Home'], ['orders', 'Orders'], ['sell', 'Bill'], ['money', 'Money'], ['more', 'More']]
-    : [['home', 'Home'], ['orders', 'Orders'], ['sell', 'Bill'], ['stock', 'Stock'], ['more', 'More']]);
-  const barKey = () => (tabsFor().some(([k]) => k === state.tab) ? state.tab : 'more');
-  const BAR_ICON = {
-    money: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10M7 9h10M8 4c6 0 6 9 0 9l7 7"/></svg>',
-    more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>',
-    sell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    ? [['home', 'Aaj'], ['counter', 'Counter'], ['ordersroom', 'Orders'], ['godown', 'Godown'], ['hisaab', 'Hisaab']]
+    : [['home', 'Aaj'], ['counter', 'Counter'], ['ordersroom', 'Orders'], ['godown', 'Godown'], ['team', 'Team']]);
+  // which room a screen belongs to (for the highlighted button and the back link)
+  const TAB_ROOM = { sell: 'counter', sales: 'counter', store: 'counter', orders: 'ordersroom', stock: 'godown', money: 'hisaab', finance: 'hisaab', team: 'team' };
+  const roomOf = () => {
+    if (state.fromRoom && tabsFor().some(([k]) => k === state.fromRoom) && !tabsFor().some(([k]) => k === state.tab)) return state.fromRoom;
+    let r = TAB_ROOM[state.tab] || (tabsFor().some(([k]) => k === state.tab) ? state.tab : null);
+    if (state.tab === 'reports') r = isPartner() ? 'hisaab' : 'team';
+    if (state.tab === 'more' && state.view) {
+      const hit = Object.entries(ROOMS).find(([, R]) => R.tiles.some((t) => t.to === `more:${state.view}`) || (R.hero && R.hero.to === `more:${state.view}`));
+      r = hit ? hit[0] : null;
+    }
+    return tabsFor().some(([k]) => k === r) ? r : 'home';
   };
+  const barKey = roomOf;
+  const svgI = (d, w = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const BAR_ICON = {
+    home: svgI('M3 11l9-7 9 7v9h-6v-6H9v6H3z'),
+    counter: svgI('M3 10h18v10H3zM3 10l2-6h14l2 6M8 14h4'),
+    ordersroom: svgI('M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2'),
+    godown: svgI('M3 9l9-6 9 6v11H3zM7 20v-8h10v8M7 15h10'),
+    hisaab: svgI('M7 4h10M7 9h10M8 4c6 0 6 9 0 9l7 7'),
+    team: svgI('M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.5'),
+  };
+  const ROOM_NAME = { home: 'Aaj', counter: 'Counter', ordersroom: 'Orders', godown: 'Godown', hisaab: 'Hisaab', team: 'Team' };
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
   function render() {
     $app.innerHTML = `
       <div class="shell">
         <header class="top">
           <div class="brand brand-full"><img class="brand-logo" src="${BR}logo-white.png" alt="SINDIICAT"><small class="team-tag">Team</small></div>
+          <button class="ask-pill" id="gsBtn" aria-label="Ask or search anything"><span class="ask-ico">${ICON.search}</span><span class="ask-t">Search…</span>${SR ? `<span class="ask-mic">${svgI('M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3', 2)}</span>` : ''}</button>
           <div class="top-right">
-            <button class="bell" id="gsBtn" aria-label="Search">${ICON.search}</button>
             <button class="bell" id="bell" aria-label="Alerts">${ICON.bell}<span class="badge" id="bellBadge" hidden></span></button>
             <button class="me-chip" id="me" title="Sign out">${esc(state.me.name.split(' ')[0])}</button>
           </div>
         </header>
-        ${barKey() === 'more' && state.tab !== 'more' ? '<button class="linkish sub-back" id="subBack">‹ More</button>' : ''}
+        ${!tabsFor().some(([k]) => k === state.tab) && state.tab !== 'more' ? `<button class="linkish sub-back" id="subBack">‹ ${ROOM_NAME[roomOf()]}</button>` : ''}
         <main id="view"><div class="empty loading">Loading…</div></main>
       </div>
-      <nav class="tabs v2">${tabsFor().map(([k, label]) => k === 'sell' ? `
-        <button data-tab="sell" class="bill-btn${state.tab === 'sell' ? ' on' : ''}" aria-label="New bill"><span class="ico">${BAR_ICON.sell}</span>${label}</button>` : `
-        <button data-tab="${k}" class="${barKey() === k ? 'on' : ''}" aria-label="${label}">
-          <span class="ico">${BAR_ICON[k] || ICON[k]}</span>${label}${['orders', 'money', 'more'].includes(k) ? `<span class="badge" id="badge-${k}" hidden></span>` : ''}</button>`).join('')}
+      <nav class="tabs v2 rooms">${tabsFor().map(([k, label]) => `
+        <button data-tab="${k}" class="${roomOf() === k ? 'on' : ''}" aria-label="${label}">
+          <span class="ico">${BAR_ICON[k]}</span>${label}<span class="badge" id="badge-${k}" hidden></span></button>`).join('')}
       </nav>`;
     document.getElementById('bell').onclick = openNotifs;
-    document.getElementById('gsBtn').onclick = openSearch;
+    document.getElementById('gsBtn').onclick = (e) => openSearch({ voice: !!(e.target.closest && e.target.closest('.ask-mic')) });
     document.getElementById('me').onclick = async () => {
       const dz = window.ZSDust;
       if (dz) setTimeout(() => { const b = document.getElementById('dustTog'); if (b) b.onclick = () => { dz.set(!dz.on()); b.textContent = `Neon dust: ${dz.on() ? 'On' : 'Off'}`; b.classList.toggle('on', dz.on()); }; }, 50);
       const ok = await ask({ title: 'Sign out?', html: `<p class="muted">Signed in as ${esc(state.me.name)} (${esc(state.me.role)}).</p>${dz ? `<p class="muted" style="margin-top:14px">Background on this phone</p><button type="button" class="btn small outline dust-tog ${dz.on() ? 'on' : ''}" id="dustTog">Neon dust: ${dz.on() ? 'On' : 'Off'}</button>` : ''}`, ok: 'Sign out', okClass: 'bad' });
       if (ok) sb.auth.signOut();
     };
-    const sbk = document.getElementById('subBack'); if (sbk) sbk.onclick = () => go('more');
+    const sbk = document.getElementById('subBack'); if (sbk) sbk.onclick = () => go(roomOf());
     document.querySelectorAll('nav.tabs button').forEach((b) => {
-      b.onclick = () => { state.tab = b.dataset.tab; state.view = null; render(); window.scrollTo(0, 0); };
+      b.onclick = () => { state.tab = b.dataset.tab; state.view = null; state.fromRoom = null; render(); window.scrollTo(0, 0); };
     });
     updateBell();
     const view = document.getElementById('view');
@@ -495,6 +624,8 @@
   }
   function go(tab, view = null) {
     if (isPartner() && (tab === 'finance' || tab === 'reports')) { state.moneySub = tab; tab = 'money'; }
+    if (tab === 'more' && !view) tab = state.tab === 'more' ? roomOf() : (tabsFor().some(([k]) => k === state.tab) ? state.tab : roomOf());
+    state.fromRoom = state.pendingRoom || null; state.pendingRoom = null;
     state.tab = tab; state.view = view; closePanel(); render(); window.scrollTo(0, 0);
   }
 
@@ -508,9 +639,9 @@
       const act = orders.filter((o) => !(o.payment_method === 'online' && o.payment_status === 'pending')).length;
       const myApprovals = reqs.filter((r) => !(r.voters || []).some((v) => v.member_id === state.me.id)).length;
       const set = (id, n) => { const b = document.getElementById(id); if (b) { b.textContent = n; b.hidden = !n; } };
-      set('badge-orders', act);
-      set('badge-money', myApprovals);
-      set('badge-more', svc.length);
+      set('badge-ordersroom', act + svc.length);
+      set('badge-hisaab', myApprovals);
+      set('badge-home', 0);
       state.counts = { act, svc: svc.length, approvals: myApprovals };
     } catch (_) { /* badges are optional */ }
   }
@@ -684,7 +815,7 @@
         <h1>${hello}, ${esc(state.me.name.split(' ')[0])}</h1>
         <p class="sub">${dateLine}</p>
         ${emp && pol ? `<div id="punchBox">${punchHtml(a, pol)}</div>` : ''}
-        <h2>Today's work</h2>
+        <h2>Aaj ka kaam</h2>
         <div class="work-tiles">
           ${[['placed', 'To confirm'], ['confirmed', 'To pack'], ['packed', 'To ship']].map(([k, l]) => `
             <button class="work-tile ${count(k) ? 'hot' : ''}" data-of="${k}"><b>${count(k)}</b><span>${l}</span></button>`).join('')}
@@ -729,6 +860,11 @@
       view.innerHTML = `
         <h1>${hello}, ${esc(state.me.name.split(' ')[0])}</h1>
         <p class="sub">${dateLine}</p>
+        <h2>Aaj ka kaam${actions.length ? ` <span class="h2-n">· ${actions.length} need${actions.length === 1 ? 's' : ''} you</span>` : ''}</h2>
+        ${doNext(actions)}
+        <h2>Team &amp; growth</h2>
+        <div class="tg-row">${ROOMS.team.tiles.filter(seeTile).slice(0, 8).map((t, i) => `<button data-tg="${i}"><span class="mt-ico">${svgI(MI[t.icon])}</span><span>${esc(t.label)}</span></button>`).join('')}</div>
+        <button class="linkish" data-goto="team" style="margin-top:6px">All of Team &amp; growth ›</button>
         <div class="money-hero">
           <div class="mh-main"><div class="k">Sold today</div><div class="v">${esc(inr(tv.value))}</div><div class="s">${tv.orders} orders · ${tv.pieces} pcs</div></div>
           <div class="mh-cell"><div class="k">${esc(monthName(m0))} sales</div><div class="v">${esc(inr(monthSales))}</div></div>
@@ -747,8 +883,6 @@
           ${holding.length ? `<div class="due-h">Store cash partners have taken</div>${holding.map((h) => `<div class="due-row static"><span class="work-main"><b>${esc(h.name)}</b><small>${h.handovers} handover${h.handovers === 1 ? '' : 's'}</small></span><span class="amt">${esc(inr(h.collected))}</span></div>`).join('')}` : ''}
         </div>
         ${partnerCards}
-        <h2>Do next</h2>
-        ${doNext(actions)}
         ${targetCard}
         ${newBill}
         ${cashCard}
@@ -776,6 +910,7 @@
       demandCard(view.querySelector('#demandBox'));
     }
     view.querySelectorAll('[data-a]').forEach((b) => { b.onclick = actions[Number(b.dataset.a)][4]; });
+    view.querySelectorAll('[data-tg]').forEach((b) => { b.onclick = () => openTile(ROOMS.team.tiles.filter(seeTile)[Number(b.dataset.tg)]); });
     view.querySelectorAll('[data-rep]').forEach((b) => { b.onclick = () => { state.report = b.dataset.rep; go('reports'); }; });
     view.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go('more', b.dataset.go); });
     view.querySelectorAll('[data-goto]').forEach((b) => { b.onclick = () => go(b.dataset.goto); });
@@ -1204,6 +1339,7 @@
       if (s.coupon) s.discount = 0;
       redraw();
     };
+    if (state.autoScan) { state.autoScan = false; setTimeout(() => { const sc = view.querySelector('#sScan'); if (sc) sc.click(); }, 350); }
     view.querySelector('#sScan').onclick = () => scanTag((code) => {
       const v = state.stock.find((x) => x.sku === code || String(x.variant_id) === code.replace(/^(ZS|SC):/, ''));
       if (!v) return toast(`Tag ${code} not found`, true);
@@ -1837,68 +1973,143 @@
     shop: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   };
   const miSvg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${MI[k]}"/></svg>`;
-  VIEWS.more = async (view) => {
-    await updateBadges();
-    const c = state.counts || {};
-    const P = isPartner();
-    // [key, label, one-line, badge]; key 'tab:x' opens a full tab, 'shop' opens the shop, others open the More page
-    const cats = [
-      P && { id: 'money', name: 'Money', color: 'var(--lime)', tiles: [
-        ['approvals', 'Approvals', 'Vote on money, prices, POs', c.approvals],
-        ['requests', 'New money', 'Capital, payout, expense, income'],
-        ['books', 'Books', 'Every rupee in and out'],
-        ['partners', 'Partner share', 'Investment and profit split'],
-        ['close', 'Month close', 'Check the bank, lock the month'],
+  // ================================================================ ROOMS (Counter, Orders, Godown, Hisaab, Team)
+  Object.assign(MI, {
+    plus: MI.requests, layers: MI.production, doc: MI.po, book: MI.books, lock: MI.close, mega: MI.influencers, vote: MI.decisions,
+    bill: 'M12 5v14M5 12h14', scan: 'M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M7 12h10', cash: 'M3 7h18v10H3zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+    hand: 'M7 11l4-4 3 3 4-4M17 6h3v3M4 20h16', wallet: 'M4 7h15a1 1 0 0 1 1 1v10H4zM4 7l12-3v3M16 13h1', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+    pack: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10', bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2', print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
+    whatsapp: 'M4 20l1.4-4A8 8 0 1 1 8 18.6zM9 9c0 3 3 6 6 6', pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z',
+    star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z',
+    tag: 'M3 12V4h8l10 10-8 8-10-10zM7.5 8.5h.01', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+    truck: 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01', alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+    pie: 'M12 3v9h9M21 12a9 9 0 1 1-9-9', percent: 'M19 5L5 19M7 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 16a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+    list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', slip: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', leave: 'M4 6h16v14H4zM4 10h16M9 15l2 2 4-4',
+    target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', team: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.5',
+    check: 'M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', chart: 'M5 20V10M12 20V4M19 20v-7', history: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+  });
+  // t(label, hint, icon, where, extra) · where: 'tab:x' | 'more:x' | 'rep:x' (a report) | 'shop' | 'scan'
+  // p: partners only, e: Mahendra only, kw: extra words people may type (English + Hinglish)
+  const T = (label, hint, icon, to, x = {}) => ({ label, hint, icon, to, ...x });
+  const ROOMS = {
+    counter: { name: 'Counter', sub: 'Billing, cash and the store day', color: 'var(--lime)',
+      hero: T('New bill', 'Scan tags or pick tees', 'bill', 'tab:sell', { kw: 'bill billing sell bechna invoice counter sale' }),
+      tiles: [
+        T('Scan tag', 'Add a tee by its QR tag', 'scan', 'scan', { kw: 'qr barcode scan' }),
+        T("Today's sales", 'Bills and online sales by day', 'chart', 'tab:sales', { kw: 'aaj ki sale bikri sales today' }),
+        T('Store day', 'Open, close, count cash', 'cal', 'tab:store', { kw: 'open close shop dukan register' }),
+        T('Store cash', 'Close the day, hand over cash', 'cash', 'more:cash', { kw: 'galla cash drawer handover close day' }),
+        T('Petty cash', 'Give, spend, take back', 'wallet', 'tab:store', { kw: 'petty chhota kharcha' }),
+        T('Coupons & combos', 'Codes for the counter', 'tag', 'more:coupons', { kw: 'coupon discount code combo offer' }),
       ] },
-      { id: 'buy', name: 'Buying', color: 'var(--blue)', tiles: [
-        !P && ['requests', 'Expenses', 'Record an expense with the bill photo'],
-        ['po', 'Purchase orders', 'POs to vendors with GST and PDF'],
-        ['production', 'Production', 'Batches from blanks to ready stock'],
-        P && ['visits', 'Vendor visits', 'Tick-box notes from factory meetings'],
+    ordersroom: { name: 'Orders', sub: 'Online orders and customers', color: 'var(--orange)',
+      hero: T('All orders', 'Confirm, pack, ship', 'bag', 'tab:orders', { kw: 'order parcel pack ship confirm' }),
+      tiles: [
+        T('Returns & exchanges', 'Approve or reject requests', 'returns', 'more:returns', { kw: 'return exchange refund wapas replace' }),
+        T('Print invoice + label', 'Open an order, tap Print', 'print', 'tab:orders', { kw: 'invoice label print shipping' }),
+        T('Invoice on WhatsApp', 'Open an order, tap WhatsApp', 'whatsapp', 'tab:orders', { kw: 'whatsapp send invoice customer' }),
+        T('RTO & COD', 'RTO by city, no-COD pincodes', 'pin', 'rep:returns', { p: 1, kw: 'rto cod pincode courier return' }),
+        T('Top customers', 'Who buys most', 'star', 'rep:customers', { p: 1, kw: 'customer grahak top buyers' }),
       ] },
-      { id: 'sell', name: 'Selling', color: 'var(--orange)', tiles: [
-        ['tab:store', 'Store day', 'Open, close, count cash'],
-        ['tab:sales', 'Sales', 'Bills and online sales by day'],
-        P && ['tab:stock', 'Stock', 'Sizes, colours, low stock'],
-        ['returns', 'Returns & exchanges', 'Replacement and refund requests', c.svc],
-        ['coupons', 'Coupons & combos', 'Online and store codes, combos'],
-        ['influencers', 'Influencers', 'Who promotes us, what it brings'],
-        !P && ['tab:reports', 'Demand report', 'What customers are asking for'],
+    godown: { name: 'Godown', sub: 'Stock, making and buying', color: 'var(--blue)', fits: true,
+      hero: T('Stock', 'Every tee, colour and size', 'pack', 'tab:stock', { kw: 'stock maal inventory size colour godown' }),
+      tiles: [
+        T('Print QR price tags', 'Open a tee, pick a size, print', 'qr', 'tab:stock', { kw: 'qr tag price tag label sticker print' }),
+        T('Price & badge', 'New, Bestseller, price change', 'tag', 'tab:stock', { p: 1, kw: 'price rate badge bestseller new sale' }),
+        T('Publish to shop', 'Show a tee online', 'globe', 'tab:stock', { p: 1, kw: 'publish website online listing' }),
+        T('Production', 'Blanks to ready stock', 'layers', 'more:production', { kw: 'production printing batch making dtf' }),
+        T('Purchase orders', 'Make, approve, send on WhatsApp', 'doc', 'more:po', { kw: 'po purchase order vendor supplier whatsapp a4 buy' }),
+        T('Receive goods', 'Open a PO, tick what arrived', 'truck', 'more:po', { kw: 'receive goods delivery arrived maal aaya' }),
+        T('Report damage', 'Open a tee, report damaged pieces', 'alert', 'tab:stock', { kw: 'damage damaged missing kharab' }),
+        T('Vendor visits', 'Tick-box factory notes', 'pin', 'more:visits', { p: 1, kw: 'vendor visit factory manufacturer ludhiana mumbai delhi' }),
       ] },
-      { id: 'team', name: 'Team', color: 'var(--teal)', tiles: [
-        ['hr', P ? 'Team & HR' : 'My attendance', P ? 'Attendance, leave, salary, HR rules' : 'Check in, leave, my salary'],
-        P && ['decisions', 'Partner voting', 'Big decisions, voted and recorded'],
-        P && ['log', 'Activity log', 'Who did what, when'],
+    hisaab: { name: 'Hisaab', sub: 'Partners only · money and accounts', color: 'var(--teal)', p: 1,
+      hero: T('Approvals', 'Approve or reject', 'check', 'more:approvals', { kw: 'approve approval vote pending' }),
+      tiles: [
+        T('New money entry', 'Capital, payout, expense, income', 'plus', 'more:requests', { kw: 'money capital investment payout expense kharcha income paisa screenshot' }),
+        T('Books', 'Every rupee in and out', 'book', 'more:books', { kw: 'books ledger hisaab khata entries' }),
+        T('Partner shares', 'Invested, profit, settle-up', 'pie', 'more:partners', { kw: 'partner share split settle profit' }),
+        T('Month close', 'Check bank, lock month', 'lock', 'more:close', { kw: 'month close bank lock' }),
+        T('Profit & loss', 'Month, quarter, FY', 'chart', 'tab:finance', { kw: 'profit loss p&l finance munafa ebitda' }),
+        T('Reports', 'Best sellers, ads, forecast', 'chart', 'tab:reports', { kw: 'report analysis best seller forecast ads' }),
+        T('Tax & GST', 'GST, income tax', 'percent', 'tab:finance', { kw: 'tax gst income tax compliance' }),
+        T('Cost sheet', 'What a tee costs', 'list', 'more:costs', { kw: 'cost costing lagat' }),
+        T('Finance inputs', 'Depreciation, overheads', 'list', 'more:fininputs', { kw: 'depreciation overhead' }),
+        T('Change log', 'Price and PO changes', 'history', 'more:changelog', { kw: 'change log history' }),
       ] },
-      { id: 'set', name: 'Settings', color: 'var(--text-2)', tiles: [
-        ['settings', 'Settings', P ? 'Shop, money, HR, targets, codes' : 'Shop rules (partners change them)'],
-        ['password', 'My password', 'Change your login password'],
-        ['shop', 'Open the shop', 'See what customers see'],
+    team: { name: 'Team', sub: 'People, growth and settings', color: 'var(--teal)',
+      hero: T('Team & HR', 'Attendance, leave, salary', 'team', 'more:hr', { kw: 'attendance check in leave chhutti salary pagar payslip hr' }),
+      tiles: [
+        T('Expenses', 'Record one with the bill photo', 'plus', 'more:requests', { e: 1, kw: 'expense kharcha bill' }),
+        T('Payslips', 'Salary by month', 'slip', 'more:hr', { kw: 'payslip salary slip pagar' }),
+        T('Influencers', 'Codes, gifts, payments', 'mega', 'more:influencers', { kw: 'influencer creator promotion gift' }),
+        T('Coupons & combos', 'Online and store codes', 'tag', 'more:coupons', { kw: 'coupon code combo discount' }),
+        T('Sales targets', 'Monthly targets', 'target', 'more:targets', { p: 1, kw: 'target goal' }),
+        T('Demand report', 'What customers ask for', 'chart', 'tab:reports', { e: 1, kw: 'demand report best seller' }),
+        T('Partner voting', 'Big decisions', 'vote', 'more:decisions', { p: 1, kw: 'vote voting decision' }),
+        T('Activity log', 'Who did what, when', 'log', 'more:log', { p: 1, kw: 'activity log audit history' }),
+        T('Settings', 'Shop, money, HR rules', 'settings', 'more:settings', { kw: 'settings setting rules' }),
+        T('My password', 'Change your login', 'password', 'more:password', { kw: 'password login' }),
+        T('Open the shop', 'See what customers see', 'shop', 'shop', { kw: 'website shop store online' }),
       ] },
-    ].filter(Boolean).map((g) => ({ ...g, tiles: g.tiles.filter(Boolean) }));
-    cats.forEach((g) => { g.badge = g.tiles.reduce((t, x) => t + (Number(x[3]) || 0), 0); });
-    if (!cats.some((g) => g.id === state.moreCat)) state.moreCat = (cats.find((g) => g.badge) || cats[0]).id;
-    const cur = cats.find((g) => g.id === state.moreCat);
-    view.innerHTML = `
-      <h1>More</h1>
-      <div class="more-chips" role="tablist" aria-label="Areas">${cats.map((g) => `
-        <button role="tab" aria-selected="${g.id === cur.id}" data-cat="${g.id}" class="${g.id === cur.id ? 'on' : ''}" style="--cat:${g.color}">${esc(g.name)}${g.badge ? `<span class="chip-badge">${g.badge}</span>` : ''}</button>`).join('')}
-      </div>
-      <div class="more-tiles" style="--cat:${cur.color}">${cur.tiles.map(([k, t, d, n]) => `
-        <button data-v="${k}"><span class="mt-ico">${miSvg(k.replace('tab:', ''))}</span><b>${esc(t)}</b><span class="d">${esc(d)}</span>${n ? `<span class="mt-badge">${n}</span>` : ''}</button>`).join('')}
-      </div>`;
-    view.querySelectorAll('[data-cat]').forEach((b) => { b.onclick = () => { state.moreCat = b.dataset.cat; VIEWS.more(view); }; });
-    view.querySelectorAll('[data-v]').forEach((b) => {
-      b.onclick = () => {
-        const k = b.dataset.v;
-        if (k === 'shop') return openExternal(shopUrl());
-        if (k.startsWith('tab:')) return go(k.slice(4));
-        go('more', k);
-      };
-    });
   };
-  const backBtn = '<button class="linkish" id="back" style="margin-top:14px">‹ More</button>';
-  const wireBack = (view) => { const b = view.querySelector('#back'); if (b) b.onclick = () => go('more'); };
+  const seeTile = (t) => (isPartner() ? !t.e : !t.p);
+  function openTile(t) {
+    const to = t.to;
+    if (to === 'shop') return openExternal(shopUrl());
+    const here = tabsFor().some(([k]) => k === state.tab) ? state.tab : roomOf();
+    if (here !== 'home') state.pendingRoom = here; // back link returns to the room the tile was in
+    if (to === 'scan') { state.autoScan = true; return go('sell'); }
+    if (to.startsWith('rep:')) { state.report = to.slice(4); return go('reports'); }
+    if (to.startsWith('tab:')) return go(to.slice(4));
+    return go('more', to.slice(5));
+  }
+  const tileBadge = (t) => {
+    const c = state.counts || {};
+    return t.to === 'more:approvals' ? c.approvals : t.to === 'more:returns' ? c.svc : t.to === 'tab:orders' && t.icon === 'bag' ? c.act : 0;
+  };
+  async function roomView(key, view) {
+    const R = ROOMS[key];
+    if (!R || (R.p && !isPartner())) { view.innerHTML = '<div class="empty">This room is for partners.</div>'; return; }
+    await updateBadges();
+    const tiles = R.tiles.filter(seeTile);
+    let fitBar = '', stats = '';
+    if (R.fits) {
+      await loadStock().catch(() => {});
+      const fit = state.fitFilter === 'regular' ? 'regular' : 'oversized';
+      const vs = (state.stock || []).filter((v) => v.active && v.product_active !== false && (v.fit || 'oversized') === fit);
+      const lim = Number((state.settings || {}).low_stock_limit) || 3;
+      const ready = vs.reduce((n, v) => n + Math.max(0, Number(v.stock) || 0), 0);
+      const low = vs.filter((v) => Number(v.stock) <= lim).length;
+      fitBar = `<div class="fit-switch" role="tablist" aria-label="Product type">
+        ${[['oversized', 'Oversized'], ['regular', 'Regular fit']].map(([k, l]) => `<button role="tab" aria-selected="${fit === k}" data-fit="${k}" class="${fit === k ? 'on' : ''}">${l}</button>`).join('')}
+        <button disabled title="Hoodies are being added">Hoodies <small>soon</small></button></div>`;
+      stats = `<div class="room-stats"><div><span>Ready to sell</span><b>${ready} pcs</b></div><div><span>Running low</span><b class="${low ? 'warn' : ''}">${low} size${low === 1 ? '' : 's'}</b></div></div>`;
+    }
+    const heroBadge = tileBadge(R.hero);
+    view.innerHTML = `
+      <div class="room" style="--room:${R.color}">
+        <h1 class="room-title">${esc(R.name)}</h1>
+        <p class="sub">${esc(R.sub)}</p>
+        ${fitBar}${stats}
+        <button class="room-hero" data-t="hero"><span class="rh-ico">${svgI(MI[R.hero.icon], 2)}</span>
+          <span class="rh-t"><b>${esc(R.hero.label)}</b><span>${esc(R.hero.hint)}</span></span>${heroBadge ? `<span class="mt-badge">${heroBadge}</span>` : ''}</button>
+        <div class="room-tiles">${tiles.map((t, i) => { const n = tileBadge(t); return `
+          <button data-t="${i}"><span class="mt-ico">${svgI(MI[t.icon])}</span><span class="rt-t"><b>${esc(t.label)}</b><span>${esc(t.hint)}</span></span>${n ? `<span class="mt-badge">${n}</span>` : ''}</button>`; }).join('')}
+        </div>
+      </div>`;
+    view.querySelectorAll('[data-fit]').forEach((b) => { b.onclick = () => { state.fitFilter = b.dataset.fit; roomView(key, view); }; });
+    view.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => openTile(b.dataset.t === 'hero' ? R.hero : tiles[Number(b.dataset.t)]); });
+  }
+  VIEWS.counter = (view) => roomView('counter', view);
+  VIEWS.ordersroom = (view) => roomView('ordersroom', view);
+  VIEWS.godown = (view) => roomView('godown', view);
+  VIEWS.hisaab = (view) => roomView('hisaab', view);
+  VIEWS.team = (view) => roomView('team', view);
+  VIEWS.more = (view) => roomView(isPartner() ? 'team' : 'team', view);
+
+  const backBtn = '<button class="linkish back-room" id="back" style="margin-top:14px">‹ Back</button>';
+  const wireBack = (view) => { const b = view.querySelector('#back'); if (b) { b.textContent = `‹ ${ROOM_NAME[roomOf()]}`; b.onclick = () => go(roomOf()); } };
 
   // ================================================================ VENDOR VISITS (partners)
   // Tick-box notes taken while meeting t-shirt manufacturers on sourcing trips.
@@ -4812,7 +5023,7 @@
         if (dlg) return dlg.close();
         if (document.querySelector('.zs-moment')) return document.querySelector('.zs-moment').remove();
         if (panelEl) return closePanel();
-        if ((state.tab === 'more' && state.view) || (barKey() === 'more' && state.tab !== 'more')) return go('more');
+        if (!tabsFor().some(([k]) => k === state.tab)) return go(roomOf());
         if (state.me && state.tab !== 'home') return go('home');
         Plug.App.exitApp();
       });
