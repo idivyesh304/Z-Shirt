@@ -13,7 +13,6 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(UpdaterPlugin.class); // one-tap app updates
         super.onCreate(savedInstanceState);
         View root = findViewById(android.R.id.content);
         root.setBackgroundColor(Color.parseColor("#06080A"));
