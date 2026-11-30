@@ -65,10 +65,12 @@ Deno.serve(async (req) => {
       if (!m || !m.active) return false;
       return job.audience === 'partners' ? m.role === 'partner' : true;
     });
-    const payload = JSON.stringify({ title: job.title, body: job.body ?? '', url: shop + (job.url ?? ''), tag: 'zs-' + job.id });
+    // strong = approvals, orders, payments and reminders: high priority, stays on screen until tapped
+    const payload = JSON.stringify({ title: job.title, body: job.body ?? '', url: shop + (job.url ?? ''), tag: job.tag || 'zs-' + job.id, strong: !!job.strong });
+    const opts = job.strong ? { TTL: job.tag === 'zs-remind' ? 1200 : 86400, urgency: 'high' as const } : { TTL: 86400 };
     await Promise.all(targets.map(async (s) => {
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_key } }, payload, { TTL: 86400 });
+        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth_key } }, payload, opts);
         sent++;
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;

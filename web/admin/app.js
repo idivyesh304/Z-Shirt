@@ -294,6 +294,8 @@
       render();
       startLive();
       showWelcome().catch(() => {});
+      alertNudge().catch(() => {});
+      if (/[?&]alerts=1/.test(location.search)) setTimeout(openNotifs, 600);
     } catch (e) {
       $app.innerHTML = `<div class="login"><div class="card warnbox">Could not load: ${esc(errText(e))}</div></div>`;
     }
@@ -365,8 +367,9 @@
       <h1>Alerts</h1>
       <p class="sub">New orders, payments, returns, low stock${isPartner() ? ' and approvals' : ''}.</p>
       ${!NATIVE && 'PushManager' in window && !store.get('zs_team_push', false) ? `<button class="btn cyan block" id="allowN" style="margin:0 0 12px">Turn on phone alerts (even when closed)</button>
-        <p class="hint" style="margin-top:-4px">New orders, approvals and low stock will buzz this phone even when the app is closed.</p>` : ''}
-      ${NATIVE ? '<p class="hint" style="margin-top:-4px">The Android app alerts you while it is open. For alerts with the app closed, open the team web app in Chrome once and tap "Turn on phone alerts".</p>' : ''}
+        <p class="hint" style="margin-top:-4px">New orders and approvals will buzz this phone even when the app is closed. Pending approvals remind you every 20 minutes until you approve or reject.</p>` : ''}
+      ${NATIVE ? `<button class="btn cyan block" id="allowNative" style="margin:0 0 12px">Turn on alerts for when the app is closed</button>
+        <p class="hint" style="margin-top:-4px">Opens Chrome once on this phone. Sign in there with the same email and password, then tap "Allow". After that, approvals buzz this phone even when the app is closed, and remind you every 20 minutes until you approve or reject.</p>` : ''}
       ${state.notifs.length ? state.notifs.map((n) => `
         <div class="notif ${n.kind}${n.id > seen ? ' unread' : ''}" ${n.order_id ? `data-order="${n.order_id}" style="cursor:pointer"` : ''}>
           <div class="ic">${ICONS[n.kind] || ICON.star}</div>
@@ -378,6 +381,8 @@
     store.set(`zs_seen_${state.me.id}`, state.lastSeen);
     updateBell();
     const allow = body.querySelector('#allowN');
+    const allowNative = body.querySelector('#allowNative');
+    if (allowNative) allowNative.onclick = () => turnOnAlerts();
     if (allow) allow.onclick = async () => { try { await enableTeamPush(); toast('Phone alerts on. You will get a buzz for every new order.'); C.chime(); } catch (e) { toast(errText(e), true); } openNotifs(); };
     body.querySelectorAll('[data-order]').forEach((el) => { el.onclick = () => openOrder(Number(el.dataset.order)); });
   }
@@ -2634,6 +2639,26 @@
     const raw = atob((s + '='.repeat((4 - (s.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
     return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
   };
+  // The Android app cannot buzz when closed by itself, so alerts are switched on once in Chrome on the same phone.
+  // This opens Chrome (any address outside our domain leaves the app) via the old link, which forwards to the team app.
+  const ALERTS_IN_CHROME = 'https://idivyesh304.github.io/Z-Shirt/admin/?alerts=1';
+  async function turnOnAlerts() {
+    if (NATIVE) { openExternal(ALERTS_IN_CHROME); return false; }
+    await enableTeamPush(); return true;
+  }
+  // Red strip until this person has alerts on at least one phone, so nobody misses an approval
+  async function alertNudge() {
+    const n = await q(sb.rpc('my_alert_devices'));
+    if (n > 0 || document.getElementById('alertNudge')) return;
+    const bar = document.createElement('button');
+    bar.id = 'alertNudge'; bar.className = 'app-update alert-off';
+    bar.textContent = isPartner() ? 'Phone alerts are OFF. You will miss approvals. Tap to turn on.' : 'Phone alerts are OFF. Tap to turn on.';
+    bar.onclick = async () => {
+      try { if (await turnOnAlerts()) { bar.remove(); toast('Phone alerts on. Approvals will buzz this phone even when the app is closed.'); C.chime(); } }
+      catch (e) { toast(errText(e), true); }
+    };
+    document.body.appendChild(bar);
+  }
   // Phone alerts even when the app is closed (installed web app on Android / iPhone home screen)
   async function enableTeamPush() {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
