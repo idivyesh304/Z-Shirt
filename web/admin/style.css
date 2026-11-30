@@ -1049,3 +1049,43 @@ header.top { display: flex; justify-content: space-between; }
 .app-update{position:fixed;left:12px;right:12px;bottom:84px;z-index:60;padding:12px 16px;border:1px solid var(--cyan,#27e3ff);border-radius:14px;
   background:#06080Aee;color:var(--cyan,#27e3ff);font:600 14px/1.35 inherit;text-align:left;box-shadow:0 0 18px #27e3ff40}
 .app-update.alert-off{top:calc(env(safe-area-inset-top,0px) + 64px);bottom:auto;border-color:#ff4d6d;color:#ffd1da;background:#2a0a12f0;box-shadow:0 0 18px #ff4d6d55}
+
+/* ===== New bottom bar (5 buttons, Bill in the centre) + More chips/tiles · 30 Nov 2026 ===== */
+nav.tabs.v2 { align-items: flex-end; overflow: visible; padding: 6px 8px; max-width: 520px; }
+nav.tabs.v2 button { max-width: none; font-size: 11px; font-weight: 600; padding: 8px 0 6px; color: #9EA3B3; background: none; box-shadow: none; }
+nav.tabs.v2 button .ico svg { width: 22px; height: 22px; }
+nav.tabs.v2 button.on { color: var(--lime); background: rgba(199, 255, 0, .1); box-shadow: none; }
+nav.tabs.v2 button.on .ico { color: var(--lime); }
+nav.tabs.v2 button.on .ico svg { filter: none; }
+nav.tabs.v2 button.bill-btn { flex: 0 0 64px; width: 64px; height: 64px; margin: -30px 6px 0; padding: 0; border-radius: 50%;
+  border: 4px solid var(--bg); background: var(--lime); color: #0A0D00; font-size: 11px; font-weight: 800;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 6px 22px rgba(199, 255, 0, .35); }
+nav.tabs.v2 button.bill-btn .ico { height: 24px; margin: 0 0 -2px; color: #0A0D00; }
+nav.tabs.v2 button.bill-btn .ico svg { width: 24px; height: 24px; }
+nav.tabs.v2 button.bill-btn.on { background: var(--lime); color: #0A0D00; }
+nav.tabs.v2 .badge { top: 2px; right: calc(50% - 22px); background: #E7826B; color: #1A0905; box-shadow: none; }
+
+.sub-back { display: block; margin: 10px 16px 0; }
+
+.more-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 14px; }
+.more-chips button { height: 40px; padding: 0 16px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 700;
+  background: var(--bg-2); color: var(--text-2); border: 1px solid rgba(255, 255, 255, .1); display: inline-flex; align-items: center; gap: 6px; }
+.more-chips button.on { background: var(--cat); border-color: var(--cat); color: #0A0D00; }
+.chip-badge, .mt-badge { min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #E7826B; color: #1A0905;
+  font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
+.more-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.more-tiles button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 118px; padding: 14px;
+  border-radius: 20px; background: var(--bg-2); border: 1px solid rgba(255, 255, 255, .08); color: var(--text); font: inherit; text-align: left; }
+.more-tiles button:active { transform: scale(.97); border-color: var(--gline2); }
+.more-tiles .mt-ico { width: 42px; height: 42px; border-radius: 13px; background: var(--bg-3); color: var(--cat); display: flex; align-items: center; justify-content: center; margin-bottom: 2px; }
+.more-tiles .mt-ico svg { width: 21px; height: 21px; }
+.more-tiles b { font-size: 15px; font-weight: 700; }
+.more-tiles .d { font-size: 12px; line-height: 1.3; color: #9EA3B3; }
+.more-tiles .mt-badge { position: absolute; top: 12px; right: 12px; }
+
+.appr-strip { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 14px 0 4px; padding: 14px 16px; border-radius: 18px;
+  background: rgba(231, 130, 107, .12); border: 1px solid rgba(231, 130, 107, .45); color: var(--text); font: inherit; text-align: left; }
+.appr-strip b { display: block; color: #F2A592; }
+.appr-strip .d { font-size: 13px; color: var(--text-2); }
+.appr-strip .go { font-size: 24px; color: #F2A592; }
+.money-seg { margin-top: 14px; }

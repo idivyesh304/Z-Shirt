@@ -444,9 +444,17 @@
 
   // ================================================================ shell
   const ALL_TABS = [['home', 'Home'], ['stock', 'Stock'], ['orders', 'Orders'], ['sales', 'Sales'], ['store', 'Store'], ['finance', 'Finance'], ['reports', 'Reports'], ['more', 'More']];
-  // "+ Bill" only where billing happens: Home, Orders, Sales, Store
-  const BILL_TABS = ['home', 'orders', 'sales', 'store'];
-  const tabsFor = () => ALL_TABS.filter(([k]) => k !== 'finance' || isPartner());
+  // Bottom bar: 5 buttons. Partners: Home, Orders, Bill, Money, More. Employee: Home, Orders, Bill, Stock, More.
+  // Everything else lives in More (category chips). Tabs reached from More highlight "More".
+  const tabsFor = () => (isPartner()
+    ? [['home', 'Home'], ['orders', 'Orders'], ['sell', 'Bill'], ['money', 'Money'], ['more', 'More']]
+    : [['home', 'Home'], ['orders', 'Orders'], ['sell', 'Bill'], ['stock', 'Stock'], ['more', 'More']]);
+  const barKey = () => (tabsFor().some(([k]) => k === state.tab) ? state.tab : 'more');
+  const BAR_ICON = {
+    money: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10M7 9h10M8 4c6 0 6 9 0 9l7 7"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>',
+    sell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  };
 
   function render() {
     $app.innerHTML = `
@@ -459,22 +467,23 @@
             <button class="me-chip" id="me" title="Sign out">${esc(state.me.name.split(' ')[0])}</button>
           </div>
         </header>
+        ${barKey() === 'more' && state.tab !== 'more' ? '<button class="linkish sub-back" id="subBack">‹ More</button>' : ''}
         <main id="view"><div class="empty loading">Loading…</div></main>
       </div>
-      ${BILL_TABS.includes(state.tab) && !state.view ? '<button class="fab" id="fabBill" aria-label="New bill">+ Bill</button>' : ''}
-      <nav class="tabs">${tabsFor().map(([k, label]) => `
-        <button data-tab="${k}" class="${state.tab === k || (k === 'sales' && state.tab === 'sell') ? 'on' : ''}" aria-label="${label}">
-          <span class="ico">${ICON[k]}</span>${label}${k === 'orders' || k === 'more' ? `<span class="badge" id="badge-${k}" hidden></span>` : ''}</button>`).join('')}
+      <nav class="tabs v2">${tabsFor().map(([k, label]) => k === 'sell' ? `
+        <button data-tab="sell" class="bill-btn${state.tab === 'sell' ? ' on' : ''}" aria-label="New bill"><span class="ico">${BAR_ICON.sell}</span>${label}</button>` : `
+        <button data-tab="${k}" class="${barKey() === k ? 'on' : ''}" aria-label="${label}">
+          <span class="ico">${BAR_ICON[k] || ICON[k]}</span>${label}${['orders', 'money', 'more'].includes(k) ? `<span class="badge" id="badge-${k}" hidden></span>` : ''}</button>`).join('')}
       </nav>`;
     document.getElementById('bell').onclick = openNotifs;
     document.getElementById('gsBtn').onclick = openSearch;
-    const fab = document.getElementById('fabBill'); if (fab) fab.onclick = () => go('sell');
     document.getElementById('me').onclick = async () => {
       const dz = window.ZSDust;
       if (dz) setTimeout(() => { const b = document.getElementById('dustTog'); if (b) b.onclick = () => { dz.set(!dz.on()); b.textContent = `Neon dust: ${dz.on() ? 'On' : 'Off'}`; b.classList.toggle('on', dz.on()); }; }, 50);
       const ok = await ask({ title: 'Sign out?', html: `<p class="muted">Signed in as ${esc(state.me.name)} (${esc(state.me.role)}).</p>${dz ? `<p class="muted" style="margin-top:14px">Background on this phone</p><button type="button" class="btn small outline dust-tog ${dz.on() ? 'on' : ''}" id="dustTog">Neon dust: ${dz.on() ? 'On' : 'Off'}</button>` : ''}`, ok: 'Sign out', okClass: 'bad' });
       if (ok) sb.auth.signOut();
     };
+    const sbk = document.getElementById('subBack'); if (sbk) sbk.onclick = () => go('more');
     document.querySelectorAll('nav.tabs button').forEach((b) => {
       b.onclick = () => { state.tab = b.dataset.tab; state.view = null; render(); window.scrollTo(0, 0); };
     });
@@ -484,7 +493,10 @@
     (fn || VIEWS.home)(view).catch((e) => { view.innerHTML = `<div class="card warnbox">Something went wrong: ${esc(errText(e))}</div>`; });
     updateBadges();
   }
-  function go(tab, view = null) { state.tab = tab; state.view = view; closePanel(); render(); window.scrollTo(0, 0); }
+  function go(tab, view = null) {
+    if (isPartner() && (tab === 'finance' || tab === 'reports')) { state.moneySub = tab; tab = 'money'; }
+    state.tab = tab; state.view = view; closePanel(); render(); window.scrollTo(0, 0);
+  }
 
   async function updateBadges() {
     try {
@@ -497,7 +509,8 @@
       const myApprovals = reqs.filter((r) => !(r.voters || []).some((v) => v.member_id === state.me.id)).length;
       const set = (id, n) => { const b = document.getElementById(id); if (b) { b.textContent = n; b.hidden = !n; } };
       set('badge-orders', act);
-      set('badge-more', svc.length + myApprovals);
+      set('badge-money', myApprovals);
+      set('badge-more', svc.length);
       state.counts = { act, svc: svc.length, approvals: myApprovals };
     } catch (_) { /* badges are optional */ }
   }
@@ -1784,34 +1797,105 @@
     draw();
   }
 
+  // ================================================================ MONEY (partners): Finance + Reports in one tab
+  VIEWS.money = async (view) => {
+    if (!isPartner()) return VIEWS.reports(view);
+    const sub = state.moneySub === 'reports' ? 'reports' : 'finance';
+    await updateBadges();
+    const n = (state.counts || {}).approvals || 0;
+    view.innerHTML = `
+      ${n ? `<button class="appr-strip" id="toAppr"><span><b>${n} approval${n > 1 ? 's' : ''} waiting for you</b><span class="d">Tap to approve or reject</span></span><span class="go">›</span></button>` : ''}
+      <div class="seg money-seg">${[['finance', 'Finance'], ['reports', 'Reports']].map(([k, l]) => `<button data-ms="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div id="moneyBody"><div class="empty loading">Loading…</div></div>`;
+    const ta = view.querySelector('#toAppr'); if (ta) ta.onclick = () => go('more', 'approvals');
+    view.querySelectorAll('[data-ms]').forEach((b) => { b.onclick = () => { state.moneySub = b.dataset.ms; VIEWS.money(view); }; });
+    await VIEWS[sub](view.querySelector('#moneyBody'));
+  };
+
+  // ================================================================ MORE: category chips + big tiles
+  const MI = {
+    approvals: 'M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    requests: 'M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    books: 'M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM8 7h7M8 11h7',
+    partners: 'M12 3v9h9M21 12a9 9 0 1 1-9-9',
+    close: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
+    po: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+    production: 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5',
+    visits: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 8.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
+    store: 'M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6',
+    sales: 'M5 20V10M12 20V4M19 20v-7',
+    stock: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10',
+    returns: 'M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12 2.5M18.5 9A7 7 0 0 0 6.5 6.5',
+    coupons: 'M3 12V4h8l10 10-8 8-10-10zM7.5 8.5h.01',
+    influencers: 'M3 11v2l13 5V6L3 11zM16 9a3 3 0 0 1 0 6M6 13v5h3',
+    reports: 'M5 20V10M12 20V4M19 20v-7',
+    hr: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+    decisions: 'M4 20h16M6 16V8h12v8M9 12l2 2 4-4',
+    log: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    settings: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
+    password: 'M14 7a4 4 0 1 1-3.4 6.1L4 19.5V16h3v-3h3',
+    shop: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  };
+  const miSvg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${MI[k]}"/></svg>`;
   VIEWS.more = async (view) => {
     await updateBadges();
     const c = state.counts || {};
-    const items = [
-      ['returns', 'Returns & exchanges', 'Replacement and return requests from customers', c.svc],
-      isPartner() && ['approvals', 'Approvals', 'Expenses, payouts, price changes, damaged stock', c.approvals],
-      ['requests', isPartner() ? 'New money entry' : 'Expenses', isPartner() ? 'Expense, income, capital, payout' : 'Record an expense with the bill photo'],
-      ['po', 'Purchase orders', 'POs to vendors with GST, approvals and A4 PDF', c.po],
-      isPartner() && ['visits', 'Vendor visits', 'Tick-box notes from manufacturer meetings'],
-      ['production', 'Production tracker', 'Batches from blanks to ready stock'],
-      ['hr', isPartner() ? 'Team & HR' : 'My attendance', isPartner() ? 'Attendance, leave, salary, HR rules' : 'Check in, leave, my salary'],
-      ['coupons', 'Coupons & combos', 'Online and store codes, combo offers'],
-      ['influencers', 'Influencers', 'Who promotes us and what it brings'],
-      isPartner() && ['decisions', 'Partner voting', 'Big decisions, voted and recorded'],
-      isPartner() && ['books', 'Books', 'Every rupee in and out'],
-      isPartner() && ['partners', 'Partners', 'Each partner\'s investment and share'],
-      isPartner() && ['close', 'Month close', 'Check the bank and lock the month'],
-      isPartner() && ['log', 'Activity log', 'Who did what, when'],
-      ['settings', 'Settings', 'Everything partners can change: shop, money, HR, targets, codes'],
-      ['password', 'My password', 'Change your login password'],
-    ].filter(Boolean);
+    const P = isPartner();
+    // [key, label, one-line, badge]; key 'tab:x' opens a full tab, 'shop' opens the shop, others open the More page
+    const cats = [
+      P && { id: 'money', name: 'Money', color: 'var(--lime)', tiles: [
+        ['approvals', 'Approvals', 'Vote on money, prices, POs', c.approvals],
+        ['requests', 'New money', 'Capital, payout, expense, income'],
+        ['books', 'Books', 'Every rupee in and out'],
+        ['partners', 'Partner share', 'Investment and profit split'],
+        ['close', 'Month close', 'Check the bank, lock the month'],
+      ] },
+      { id: 'buy', name: 'Buying', color: 'var(--blue)', tiles: [
+        !P && ['requests', 'Expenses', 'Record an expense with the bill photo'],
+        ['po', 'Purchase orders', 'POs to vendors with GST and PDF'],
+        ['production', 'Production', 'Batches from blanks to ready stock'],
+        P && ['visits', 'Vendor visits', 'Tick-box notes from factory meetings'],
+      ] },
+      { id: 'sell', name: 'Selling', color: 'var(--orange)', tiles: [
+        ['tab:store', 'Store day', 'Open, close, count cash'],
+        ['tab:sales', 'Sales', 'Bills and online sales by day'],
+        P && ['tab:stock', 'Stock', 'Sizes, colours, low stock'],
+        ['returns', 'Returns & exchanges', 'Replacement and refund requests', c.svc],
+        ['coupons', 'Coupons & combos', 'Online and store codes, combos'],
+        ['influencers', 'Influencers', 'Who promotes us, what it brings'],
+        !P && ['tab:reports', 'Demand report', 'What customers are asking for'],
+      ] },
+      { id: 'team', name: 'Team', color: 'var(--teal)', tiles: [
+        ['hr', P ? 'Team & HR' : 'My attendance', P ? 'Attendance, leave, salary, HR rules' : 'Check in, leave, my salary'],
+        P && ['decisions', 'Partner voting', 'Big decisions, voted and recorded'],
+        P && ['log', 'Activity log', 'Who did what, when'],
+      ] },
+      { id: 'set', name: 'Settings', color: 'var(--text-2)', tiles: [
+        ['settings', 'Settings', P ? 'Shop, money, HR, targets, codes' : 'Shop rules (partners change them)'],
+        ['password', 'My password', 'Change your login password'],
+        ['shop', 'Open the shop', 'See what customers see'],
+      ] },
+    ].filter(Boolean).map((g) => ({ ...g, tiles: g.tiles.filter(Boolean) }));
+    cats.forEach((g) => { g.badge = g.tiles.reduce((t, x) => t + (Number(x[3]) || 0), 0); });
+    if (!cats.some((g) => g.id === state.moreCat)) state.moreCat = (cats.find((g) => g.badge) || cats[0]).id;
+    const cur = cats.find((g) => g.id === state.moreCat);
     view.innerHTML = `
       <h1>More</h1>
-      <div class="menu">${items.map(([k, t, d, n]) => `<button data-v="${k}"><span><span>${esc(t)}</span><span class="d">${esc(d)}</span></span>${n ? `<span class="badge">${n}</span>` : ''}</button>`).join('')}
-        <button id="openShop"><span><span>Open the shop</span><span class="d">See what customers see</span></span></button>
+      <div class="more-chips" role="tablist" aria-label="Areas">${cats.map((g) => `
+        <button role="tab" aria-selected="${g.id === cur.id}" data-cat="${g.id}" class="${g.id === cur.id ? 'on' : ''}" style="--cat:${g.color}">${esc(g.name)}${g.badge ? `<span class="chip-badge">${g.badge}</span>` : ''}</button>`).join('')}
+      </div>
+      <div class="more-tiles" style="--cat:${cur.color}">${cur.tiles.map(([k, t, d, n]) => `
+        <button data-v="${k}"><span class="mt-ico">${miSvg(k.replace('tab:', ''))}</span><b>${esc(t)}</b><span class="d">${esc(d)}</span>${n ? `<span class="mt-badge">${n}</span>` : ''}</button>`).join('')}
       </div>`;
-    view.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => go('more', b.dataset.v); });
-    view.querySelector('#openShop').onclick = () => openExternal(shopUrl());
+    view.querySelectorAll('[data-cat]').forEach((b) => { b.onclick = () => { state.moreCat = b.dataset.cat; VIEWS.more(view); }; });
+    view.querySelectorAll('[data-v]').forEach((b) => {
+      b.onclick = () => {
+        const k = b.dataset.v;
+        if (k === 'shop') return openExternal(shopUrl());
+        if (k.startsWith('tab:')) return go(k.slice(4));
+        go('more', k);
+      };
+    });
   };
   const backBtn = '<button class="linkish" id="back" style="margin-top:14px">‹ More</button>';
   const wireBack = (view) => { const b = view.querySelector('#back'); if (b) b.onclick = () => go('more'); };
@@ -4728,7 +4812,7 @@
         if (dlg) return dlg.close();
         if (document.querySelector('.zs-moment')) return document.querySelector('.zs-moment').remove();
         if (panelEl) return closePanel();
-        if (state.tab === 'more' && state.view) return go('more');
+        if ((state.tab === 'more' && state.view) || (barKey() === 'more' && state.tab !== 'more')) return go('more');
         if (state.me && state.tab !== 'home') return go('home');
         Plug.App.exitApp();
       });

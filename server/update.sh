@@ -14,7 +14,8 @@ say() { echo "[sindiicat-update] $*"; }
 cd "$REPO"
 git fetch -q origin main
 OLD=$(git rev-parse HEAD); NEW=$(git rev-parse origin/main)
-REL=$(curl -fsS https://api.github.com/repos/idivyesh304/Z-Shirt/releases/latest 2>/dev/null | jq -r '.tag_name // empty' || true)
+# newest phone-app release, read from git tags (GitHub's API allows only 60 questions an hour per server)
+REL=$(git ls-remote --tags --refs origin 'team-app-v*' 2>/dev/null | sed 's#.*/##' | sort -V | tail -1 || true)
 [ "$OLD" = "$NEW" ] && [ "$FORCE" != "--force" ] && [ "$REL" = "$(cat "$STATE/apk-tag" 2>/dev/null)" ] && exit 0
 CHANGED=$(git diff --name-only "$OLD" "$NEW" || true)
 git reset -q --hard origin/main
