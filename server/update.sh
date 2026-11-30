@@ -55,8 +55,21 @@ for f in $(ls "$REPO"/supabase/apply/*.sql 2>/dev/null | sort -V); do
   [ "$(ops -Atc "select 1 from sindiicat_ops.applied where file = '$n'")" = 1 ] && continue
   if db -1 < "$f" > "$STATE/last-sql.log" 2>&1; then
     ops -c "insert into sindiicat_ops.applied(file) values ('$n')"; say "database change applied: $n"
-  else say "database change FAILED: $n (see $STATE/last-sql.log)"; break; fi
+  else say "database change FAILED: $n (see $STATE/last-sql.log)"; FAILED="$n"; break; fi
 done
+# the API learns about new database functions straight away
+ops -c "notify pgrst, 'reload schema'" >/dev/null 2>&1 || true
+# approval reminders every 20 minutes (set by the admin user, who owns the timers)
+if [ "$(ops -Atc "select 1 from pg_proc where proname = 'remind_pending_approvals'" 2>/dev/null || true)" = 1 ]; then
+  ops -c "select cron.schedule('sindiicat-approval-reminders', '*/20 * * * *', 'select public.remind_pending_approvals()')" >/dev/null 2>&1 || say "could not set the reminder timer"
+fi
+# public status (no secrets): which database changes are in, and the first line of any failure
+mkdir -p "$WEB/app"
+LAST=$(ops -Atc "select string_agg(file, ',' order by file) from sindiicat_ops.applied" 2>/dev/null | tr ',' '\n' | sort -V | tail -3 | paste -sd, - || true)
+ERR=""; [ -n "${FAILED:-}" ] && ERR=$(grep -m1 -o 'ERROR: .*' "$STATE/last-sql.log" | head -c 200 | tr -d '"\\' || true)
+printf '{"code": "%s", "latest_db_changes": "%s", "failed": "%s", "error": "%s", "at": "%s"}\n' \
+  "$(git rev-parse --short HEAD)" "$LAST" "${FAILED:-}" "$ERR" "$(date -Is)" > "$WEB/app/status.json"
+chmod a+r "$WEB/app/status.json"
 
 # 4. phone app download
 if [ -n "$REL" ] && [ "$REL" != "$(cat "$STATE/apk-tag" 2>/dev/null)" ]; then

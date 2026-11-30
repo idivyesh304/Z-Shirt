@@ -64,11 +64,14 @@ $$;
 revoke execute on function my_alert_devices() from public, anon;
 grant execute on function my_alert_devices() to authenticated;
 
--- every 20 minutes on the real server (pg_cron); skipped where pg_cron is not installed (tests)
+-- every 20 minutes on the real server (pg_cron); the server's update helper also sets this timer
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.unschedule(jobid) from cron.job where jobname = 'sindiicat-approval-reminders';
-    perform cron.schedule('sindiicat-approval-reminders', '*/20 * * * *', 'select public.remind_pending_approvals()');
+    begin
+      perform cron.schedule('sindiicat-approval-reminders', '*/20 * * * *', 'select public.remind_pending_approvals()');
+    exception when others then raise notice 'timer will be set by the update helper';
+    end;
   end if;
 end $$;
+notify pgrst, 'reload schema';
