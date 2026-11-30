@@ -444,6 +444,8 @@
 
   // ================================================================ shell
   const ALL_TABS = [['home', 'Home'], ['stock', 'Stock'], ['orders', 'Orders'], ['sales', 'Sales'], ['store', 'Store'], ['finance', 'Finance'], ['reports', 'Reports'], ['more', 'More']];
+  // "+ Bill" only where billing happens: Home, Orders, Sales, Store
+  const BILL_TABS = ['home', 'orders', 'sales', 'store'];
   const tabsFor = () => ALL_TABS.filter(([k]) => k !== 'finance' || isPartner());
 
   function render() {
@@ -459,7 +461,7 @@
         </header>
         <main id="view"><div class="empty loading">Loading…</div></main>
       </div>
-      ${state.tab !== 'sell' && state.view !== 'visits' ? '<button class="fab" id="fabBill" aria-label="New bill">+ Bill</button>' : ''}
+      ${BILL_TABS.includes(state.tab) && !state.view ? '<button class="fab" id="fabBill" aria-label="New bill">+ Bill</button>' : ''}
       <nav class="tabs">${tabsFor().map(([k, label]) => `
         <button data-tab="${k}" class="${state.tab === k || (k === 'sales' && state.tab === 'sell') ? 'on' : ''}" aria-label="${label}">
           <span class="ico">${ICON[k]}</span>${label}${k === 'orders' || k === 'more' ? `<span class="badge" id="badge-${k}" hidden></span>` : ''}</button>`).join('')}
