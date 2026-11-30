@@ -49,20 +49,49 @@
     });
   }
   // Screens load live from our server, so normal changes reach every phone on their own.
-  // Only when the Android shell itself changes (rare) do we offer a one-tap reinstall.
-  if (NATIVE && Plug.App && Plug.App.getInfo) {
-    setTimeout(async () => {
-      try {
-        const [info, r] = await Promise.all([Plug.App.getInfo(), fetch('../app/version.json', { cache: 'no-store' })]);
-        const latest = r.ok ? Number((await r.json()).build) : 0;
-        if (!latest || latest <= Number(info.build)) return;
-        const bar = document.createElement('button');
-        bar.className = 'app-update';
-        bar.textContent = 'A new version of the app is ready. Tap to install.';
-        bar.onclick = () => { location.href = 'https://github.com/idivyesh304/Z-Shirt/releases/latest/download/SINDIICAT-Team.apk'; bar.remove(); };
+  // Only when the Android shell itself changes (rare) do we ask for an update: a popup + a strip,
+  // and "Update now" downloads it inside the app and opens Android's Update screen (one tap to confirm).
+  const APK_FALLBACK = 'https://github.com/idivyesh304/Z-Shirt/releases/latest/download/SINDIICAT-Team.apk';
+  let updAsked = false;
+  async function startAppUpdate(bar) {
+    const U = Plug.Updater;
+    if (!U || !U.install) { location.href = APK_FALLBACK; return; } // older app: download in the browser
+    let sub = null;
+    try {
+      if (U.addListener) sub = await U.addListener('progress', (p) => { if (bar) bar.textContent = `Downloading update… ${p.pct}%`; });
+      if (bar) bar.textContent = 'Downloading update…';
+      await U.install({});
+      if (bar) bar.textContent = 'Tap "Update" on the next screen to finish.';
+    } catch (e) {
+      const m = String((e && e.message) || e);
+      if (/ALLOW_INSTALLS/.test(m)) {
+        if (bar) bar.textContent = 'Turn on "Allow from this source" for SINDIICAT, come back, then tap here again.';
+      } else if (bar) bar.textContent = 'Update could not download. Check internet and tap to try again.';
+    } finally { if (sub && sub.remove) sub.remove(); }
+  }
+  async function checkAppUpdate() {
+    try {
+      const [info, r] = await Promise.all([Plug.App.getInfo(), fetch('../app/version.json', { cache: 'no-store' })]);
+      const latest = r.ok ? Number((await r.json()).build) : 0;
+      if (!latest || latest <= Number(info.build)) return;
+      let bar = document.getElementById('appUpdBar');
+      if (!bar) {
+        bar = document.createElement('button');
+        bar.id = 'appUpdBar'; bar.className = 'app-update';
+        bar.textContent = 'New version of the app is ready. Tap to update.';
+        bar.onclick = () => startAppUpdate(bar);
         document.body.appendChild(bar);
-      } catch (_) { /* offline or old server: nothing to show */ }
-    }, 2500);
+      }
+      if (!updAsked) {
+        updAsked = true;
+        const go = await ask({ title: 'App update ready', html: '<p class="muted">A new version of the SINDIICAT Team app is ready. It takes a few seconds: tap <b>Update now</b>, then <b>Update</b> on the Android screen. Your login and data stay as they are.</p>', ok: 'Update now' });
+        if (go) startAppUpdate(bar);
+      }
+    } catch (_) { /* offline: try again next time the app opens */ }
+  }
+  if (NATIVE && Plug.App && Plug.App.getInfo) {
+    setTimeout(checkAppUpdate, 2500);
+    if (Plug.App.addListener) Plug.App.addListener('resume', () => setTimeout(checkAppUpdate, 1500));
   }
   const shopUrl = () => cfg.SHOP_URL || location.href.replace(/admin\/.*$/, '').split('?')[0];
   const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'];

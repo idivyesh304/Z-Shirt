@@ -75,7 +75,10 @@ chmod a+r "$WEB/app/status.json"
 if [ -n "$REL" ] && [ "$REL" != "$(cat "$STATE/apk-tag" 2>/dev/null)" ]; then
   mkdir -p "$WEB/app"
   if curl -fsSL "https://github.com/idivyesh304/Z-Shirt/releases/download/$REL/SINDIICAT-Team.apk" -o "$WEB/app/SINDIICAT-Team.apk.new"; then
+    HAD=$(cat "$STATE/apk-tag" 2>/dev/null || true)
     mv "$WEB/app/SINDIICAT-Team.apk.new" "$WEB/app/SINDIICAT-Team.apk"; echo "$REL" > "$STATE/apk-tag"; chmod -R a+rX "$WEB/app"
+    # tell the whole team (alert in the app + phone buzz) that a new app version is ready
+    [ -n "$HAD" ] && ops -c "select set_config('zs.internal', 'on', false); insert into notifications (kind, title, body) values ('launch', 'App update ready', 'Open the SINDIICAT app and tap Update now. Takes a few seconds; your login stays.')" >/dev/null 2>&1 || true
     say "phone app $REL ready"
   fi
 fi
