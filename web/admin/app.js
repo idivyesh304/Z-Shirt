@@ -1979,7 +1979,7 @@
       <div class="lst-h">Photos</div>
       <p class="hint">Visiting card, fabric swatches, samples, the factory.</p>
       <div class="vv-photos" id="vvPhotos"></div>
-      <label class="btn outline block" style="margin-top:8px">+ Add photo<input type="file" accept="image/*" capture="environment" id="vvPhotoIn" hidden multiple></label>
+      <label class="btn outline block" style="margin-top:8px">+ Add photo<input type="file" accept="image/*" id="vvPhotoIn" hidden multiple></label>
       <button class="btn block" id="vvSave" style="margin-top:18px">${row ? 'Save changes' : 'Save visit'}</button>
       ${row ? `<div class="row" style="gap:8px;margin-top:10px">${row.vendor_id ? '<span class="muted">Already in PO vendors</span>' : '<button class="btn small outline" id="vvToVendor">Add to PO vendors</button>'}<button class="btn small bad" id="vvDel">Delete visit</button></div>` : ''}`);
 
@@ -2420,7 +2420,10 @@
         <label for="amount">Amount (₹)</label><input id="amount" type="number" min="1" step="0.01" inputmode="decimal" required>
         <label for="desc">Description</label><textarea id="desc" required placeholder="${type === 'expense' ? 'e.g. 200 blank tees from Tiruppur' : 'What is this for?'}"></textarea>
         <label for="proof">${type === 'expense' ? 'Photo of the bill' : type === 'income' ? 'Proof (optional)' : 'Bank transfer screenshot'}</label>
-        <input id="proof" type="file" accept="image/*,application/pdf" capture="environment" ${proofReq ? 'required' : ''}>
+        <label class="btn outline block file-pick" for="proof" style="margin-top:6px">${type === 'expense' ? 'Add bill photo' : 'Choose screenshot / PDF from phone'}</label>
+        <input id="proof" type="file" accept="image/*,application/pdf" hidden>
+        <div class="hint" id="proofName">${proofReq ? 'Required. Pick from your gallery, files, or take a photo. Kept forever, cannot be deleted.' : 'Optional.'}</div>
+        <img id="proofPrev" class="proof" alt="" hidden style="margin-top:8px;max-height:220px;object-fit:contain">
         <div class="rule-box" id="ruleBox"></div>
         <button class="btn block" type="submit" id="submitBtn">Submit</button>
       </form>
@@ -2432,10 +2435,17 @@
       const a = num(view.querySelector('#amount').value);
       ruleBox.textContent = type === 'expense'
         ? (!a ? `Up to ${inr(petty)}: recorded instantly · up to ${inr(big)}: 2 partners · above: all ${n}.` : a <= petty ? 'Recorded instantly (bill photo required).' : a <= big ? 'Needs 2 partners.' : `Needs ALL ${n} partners.`)
-        : type === 'income' ? 'Needs 2 partners to confirm.' : `Needs ALL ${n} partners.`;
+        : type === 'income' ? 'Needs 2 partners to confirm.'
+        : `Needs ALL ${n} partners: your yes is counted, the other ${Math.max(n - 1, 0)} must approve. It goes into the books, partner capital and reports only after the last approval.`;
     };
     upd();
     view.querySelector('#amount').oninput = upd;
+    view.querySelector('#proof').onchange = (e) => {
+      const f = e.target.files[0], nm = view.querySelector('#proofName'), pv = view.querySelector('#proofPrev');
+      if (!f) return;
+      nm.textContent = `✓ ${f.name} (${(f.size / 1024 / 1024).toFixed(1)} MB)`;
+      if (/^image\//.test(f.type)) { pv.src = URL.createObjectURL(f); pv.hidden = false; } else pv.hidden = true;
+    };
     view.querySelector('#type').onchange = (e) => { state.newType = e.target.value; VIEWS.requests(view); };
     if (view.querySelector('#cat')) view.querySelector('#cat').onchange = (e) => { state.newCat = e.target.value; VIEWS.requests(view); };
     view.querySelector('#newForm').onsubmit = async (e) => {
@@ -2445,6 +2455,7 @@
       try {
         let proofPath = null;
         const file = view.querySelector('#proof').files[0];
+        if (proofReq && !file) throw new Error(type === 'expense' ? 'Add the bill photo first.' : 'Add the bank screenshot first.');
         if (file) {
           if (file.size > 10 * 1024 * 1024) throw new Error('Photo is larger than 10 MB.');
           proofPath = `${state.session.user.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60)}`;
@@ -2922,7 +2933,7 @@
         : `<label>Which partner took the cash?</label><div class="chipset" id="hoWho">${partners().map((m) => `<button data-who="${m.id}">${esc(m.name)}</button>`).join('')}</div>`}
       <label for="hoAmt">Amount (₹)</label><input id="hoAmt" type="number" inputmode="decimal" required>
       <label for="hoNote">Note (optional)</label><input id="hoNote" placeholder="e.g. weekly collection, to deposit in bank">
-      <label for="hoPhoto">Photo (optional: partner with the cash / counted notes)</label><input id="hoPhoto" type="file" accept="image/*" capture="environment">
+      <label for="hoPhoto">Photo (optional: partner with the cash / counted notes)</label><input id="hoPhoto" type="file" accept="image/*">
       <button class="btn block" id="hoGo" style="margin-top:16px">Record handover</button>`);
     let who = P ? state.me.id : null;
     body.querySelectorAll('[data-who]').forEach((b) => { b.onclick = () => { who = b.dataset.who; body.querySelectorAll('[data-who]').forEach((x) => x.classList.toggle('on', x === b)); }; });
@@ -3926,7 +3937,7 @@
       <label for="psAmt">Amount (₹)</label><input id="psAmt" type="number" inputmode="decimal">
       <label for="psCat">Category</label><select id="psCat">${EXP_CAT.filter(([k]) => !['equipment', 'interest', 'tax', 'salary'].includes(k)).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
       <label for="psWhy">What did you buy?</label><input id="psWhy" placeholder="e.g. Packing tape + 50 courier bags">
-      <label for="psPhoto">Photo of the bill</label><input id="psPhoto" type="file" accept="image/*" capture="environment">
+      <label for="psPhoto">Photo of the bill</label><input id="psPhoto" type="file" accept="image/*">
       <button class="btn block" id="psGo" style="margin-top:16px">Save</button>`);
     body.querySelector('#psGo').onclick = async (e) => {
       const btn = e.currentTarget; btn.disabled = true;
