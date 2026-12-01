@@ -388,6 +388,121 @@
   }
 
   // ================================================================ ONE SEARCH: orders, customers, tees, vendors
+  const svgI = (d, w = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const ROOM_NAME = { home: 'Home', counter: 'Counter', ordersroom: 'Orders', godown: 'Godown', hisaab: 'Hisaab', team: 'Team' };
+  const MI = {
+    approvals: 'M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    requests: 'M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    books: 'M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM8 7h7M8 11h7',
+    partners: 'M12 3v9h9M21 12a9 9 0 1 1-9-9',
+    close: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
+    po: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+    production: 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5',
+    visits: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 8.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
+    store: 'M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6',
+    sales: 'M5 20V10M12 20V4M19 20v-7',
+    stock: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10',
+    returns: 'M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12 2.5M18.5 9A7 7 0 0 0 6.5 6.5',
+    coupons: 'M3 12V4h8l10 10-8 8-10-10zM7.5 8.5h.01',
+    influencers: 'M3 11v2l13 5V6L3 11zM16 9a3 3 0 0 1 0 6M6 13v5h3',
+    reports: 'M5 20V10M12 20V4M19 20v-7',
+    hr: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+    decisions: 'M4 20h16M6 16V8h12v8M9 12l2 2 4-4',
+    log: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+    settings: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
+    password: 'M14 7a4 4 0 1 1-3.4 6.1L4 19.5V16h3v-3h3',
+    shop: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
+  };
+  // ================================================================ FEATURE LIST (used by search; grouped like the shop)
+  Object.assign(MI, {
+    plus: MI.requests, layers: MI.production, doc: MI.po, book: MI.books, lock: MI.close, mega: MI.influencers, vote: MI.decisions,
+    bill: 'M12 5v14M5 12h14', scan: 'M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M7 12h10', cash: 'M3 7h18v10H3zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+    hand: 'M7 11l4-4 3 3 4-4M17 6h3v3M4 20h16', wallet: 'M4 7h15a1 1 0 0 1 1 1v10H4zM4 7l12-3v3M16 13h1', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+    pack: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10', bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2', print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
+    whatsapp: 'M4 20l1.4-4A8 8 0 1 1 8 18.6zM9 9c0 3 3 6 6 6', pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z',
+    star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z',
+    tag: 'M3 12V4h8l10 10-8 8-10-10zM7.5 8.5h.01', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+    truck: 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01', alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+    pie: 'M12 3v9h9M21 12a9 9 0 1 1-9-9', percent: 'M19 5L5 19M7 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 16a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
+    list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', slip: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', leave: 'M4 6h16v14H4zM4 10h16M9 15l2 2 4-4',
+    target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', team: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.5',
+    check: 'M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', chart: 'M5 20V10M12 20V4M19 20v-7', history: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+  });
+  // t(label, hint, icon, where, extra) · where: 'tab:x' | 'more:x' | 'rep:x' (a report) | 'shop' | 'scan'
+  // p: partners only, e: Mahendra only, kw: extra words people may type (English + Hinglish)
+  const T = (label, hint, icon, to, x = {}) => ({ label, hint, icon, to, ...x });
+  const ROOMS = {
+    counter: { name: 'Counter', sub: 'Billing, cash and the store day', color: 'var(--lime)',
+      hero: T('New bill', 'Scan tags or pick tees', 'bill', 'tab:sell', { kw: 'bill billing sell bechna invoice counter sale' }),
+      tiles: [
+        T('Scan tag', 'Add a tee by its QR tag', 'scan', 'scan', { kw: 'qr barcode scan' }),
+        T("Today's sales", 'Bills and online sales by day', 'chart', 'tab:sales', { kw: 'aaj ki sale bikri sales today' }),
+        T('Store day', 'Open, close, count cash', 'cal', 'tab:store', { kw: 'open close shop dukan register' }),
+        T('Store cash', 'Close the day, hand over cash', 'cash', 'more:cash', { kw: 'galla cash drawer handover close day' }),
+        T('Petty cash', 'Give, spend, take back', 'wallet', 'tab:store', { kw: 'petty chhota kharcha' }),
+        T('Coupons & combos', 'Codes for the counter', 'tag', 'more:coupons', { kw: 'coupon discount code combo offer' }),
+      ] },
+    ordersroom: { name: 'Orders', sub: 'Online orders and customers', color: 'var(--orange)',
+      hero: T('All orders', 'Confirm, pack, ship', 'bag', 'tab:orders', { kw: 'order parcel pack ship confirm' }),
+      tiles: [
+        T('Returns & exchanges', 'Approve or reject requests', 'returns', 'more:returns', { kw: 'return exchange refund wapas replace' }),
+        T('Print invoice + label', 'Open an order, tap Print', 'print', 'tab:orders', { kw: 'invoice label print shipping' }),
+        T('Invoice on WhatsApp', 'Open an order, tap WhatsApp', 'whatsapp', 'tab:orders', { kw: 'whatsapp send invoice customer' }),
+        T('RTO & COD', 'RTO by city, no-COD pincodes', 'pin', 'rep:returns', { p: 1, kw: 'rto cod pincode courier return' }),
+        T('Top customers', 'Who buys most', 'star', 'rep:customers', { p: 1, kw: 'customer grahak top buyers' }),
+      ] },
+    godown: { name: 'Godown', sub: 'Stock, making and buying', color: 'var(--blue)', fits: true,
+      hero: T('Stock', 'Every tee, colour and size', 'pack', 'tab:stock', { kw: 'stock maal inventory size colour godown' }),
+      tiles: [
+        T('Print QR price tags', 'Open a tee, pick a size, print', 'qr', 'tab:stock', { kw: 'qr tag price tag label sticker print' }),
+        T('Price & badge', 'New, Bestseller, price change', 'tag', 'tab:stock', { p: 1, kw: 'price rate badge bestseller new sale' }),
+        T('Publish to shop', 'Show a tee online', 'globe', 'tab:stock', { p: 1, kw: 'publish website online listing' }),
+        T('Production', 'Blanks to ready stock', 'layers', 'more:production', { kw: 'production printing batch making dtf' }),
+        T('Purchase orders', 'Make, approve, send on WhatsApp', 'doc', 'more:po', { kw: 'po purchase order vendor supplier whatsapp a4 buy' }),
+        T('Receive goods', 'Open a PO, tick what arrived', 'truck', 'more:po', { kw: 'receive goods delivery arrived maal aaya' }),
+        T('Report damage', 'Open a tee, report damaged pieces', 'alert', 'tab:stock', { kw: 'damage damaged missing kharab' }),
+        T('Vendor visits', 'Tick-box factory notes', 'pin', 'more:visits', { p: 1, kw: 'vendor visit factory manufacturer ludhiana mumbai delhi' }),
+      ] },
+    hisaab: { name: 'Hisaab', sub: 'Partners only · money and accounts', color: 'var(--teal)', p: 1,
+      hero: T('Approvals', 'Approve or reject', 'check', 'more:approvals', { kw: 'approve approval vote pending' }),
+      tiles: [
+        T('New money entry', 'Capital, payout, expense, income', 'plus', 'more:requests', { kw: 'money capital investment payout expense kharcha income paisa screenshot' }),
+        T('Books', 'Every rupee in and out', 'book', 'more:books', { kw: 'books ledger hisaab khata entries' }),
+        T('Partner shares', 'Invested, profit, settle-up', 'pie', 'more:partners', { kw: 'partner share split settle profit' }),
+        T('Month close', 'Check bank, lock month', 'lock', 'more:close', { kw: 'month close bank lock' }),
+        T('Profit & loss', 'Month, quarter, FY', 'chart', 'tab:finance', { kw: 'profit loss p&l finance munafa ebitda' }),
+        T('Reports', 'Best sellers, ads, forecast', 'chart', 'tab:reports', { kw: 'report analysis best seller forecast ads' }),
+        T('Tax & GST', 'GST, income tax', 'percent', 'tab:finance', { kw: 'tax gst income tax compliance' }),
+        T('Cost sheet', 'What a tee costs', 'list', 'more:costs', { kw: 'cost costing lagat' }),
+        T('Finance inputs', 'Depreciation, overheads', 'list', 'more:fininputs', { kw: 'depreciation overhead' }),
+        T('Change log', 'Price and PO changes', 'history', 'more:changelog', { kw: 'change log history' }),
+      ] },
+    team: { name: 'Team', sub: 'People, growth and settings', color: 'var(--teal)',
+      hero: T('Team & HR', 'Attendance, leave, salary', 'team', 'more:hr', { kw: 'attendance check in leave chhutti salary pagar payslip hr' }),
+      tiles: [
+        T('Expenses', 'Record one with the bill photo', 'plus', 'more:requests', { e: 1, kw: 'expense kharcha bill' }),
+        T('Payslips', 'Salary by month', 'slip', 'more:hr', { kw: 'payslip salary slip pagar' }),
+        T('Influencers', 'Codes, gifts, payments', 'mega', 'more:influencers', { kw: 'influencer creator promotion gift' }),
+        T('Coupons & combos', 'Online and store codes', 'tag', 'more:coupons', { kw: 'coupon code combo discount' }),
+        T('Sales targets', 'Monthly targets', 'target', 'more:targets', { p: 1, kw: 'target goal' }),
+        T('Demand report', 'What customers ask for', 'chart', 'tab:reports', { e: 1, kw: 'demand report best seller' }),
+        T('Partner voting', 'Big decisions', 'vote', 'more:decisions', { p: 1, kw: 'vote voting decision' }),
+        T('Activity log', 'Who did what, when', 'log', 'more:log', { p: 1, kw: 'activity log audit history' }),
+        T('Settings', 'Shop, money, HR rules', 'settings', 'more:settings', { kw: 'settings setting rules' }),
+        T('My password', 'Change your login', 'password', 'more:password', { kw: 'password login' }),
+        T('Open the shop', 'See what customers see', 'shop', 'shop', { kw: 'website shop store online' }),
+      ] },
+  };
+  const seeTile = (t) => (isPartner() ? !t.e : !t.p);
+  function openTile(t) {
+    const to = t.to;
+    if (to === 'shop') return openExternal(shopUrl());
+    if (to === 'scan') { state.autoScan = true; return go('sell'); }
+    if (to.startsWith('rep:')) { state.report = to.slice(4); return go('reports'); }
+    if (to.startsWith('tab:')) return go(to.slice(4));
+    return go('more', to.slice(5));
+  }
   // ---------- strong search: features + data, Hinglish words, small typos, voice
   const HINGLISH = {
     hisaab: 'books accounts partner', hisab: 'books accounts partner', paisa: 'money', paise: 'money', rupay: 'money', maal: 'stock', kapda: 'stock tee',
@@ -557,64 +672,40 @@
 
   // ================================================================ shell
   const ALL_TABS = [['home', 'Home'], ['stock', 'Stock'], ['orders', 'Orders'], ['sales', 'Sales'], ['store', 'Store'], ['finance', 'Finance'], ['reports', 'Reports'], ['more', 'More']];
-  // Bottom bar = the rooms of the shop. Partners: Aaj, Counter, Orders, Godown, Hisaab. Mahendra: Aaj, Counter, Orders, Godown, Team.
-  const tabsFor = () => (isPartner()
-    ? [['home', 'Aaj'], ['counter', 'Counter'], ['ordersroom', 'Orders'], ['godown', 'Godown'], ['hisaab', 'Hisaab']]
-    : [['home', 'Aaj'], ['counter', 'Counter'], ['ordersroom', 'Orders'], ['godown', 'Godown'], ['team', 'Team']]);
-  // which room a screen belongs to (for the highlighted button and the back link)
-  const TAB_ROOM = { sell: 'counter', sales: 'counter', store: 'counter', orders: 'ordersroom', stock: 'godown', money: 'hisaab', finance: 'hisaab', team: 'team' };
-  const roomOf = () => {
-    if (state.fromRoom && tabsFor().some(([k]) => k === state.fromRoom) && !tabsFor().some(([k]) => k === state.tab)) return state.fromRoom;
-    let r = TAB_ROOM[state.tab] || (tabsFor().some(([k]) => k === state.tab) ? state.tab : null);
-    if (state.tab === 'reports') r = isPartner() ? 'hisaab' : 'team';
-    if (state.tab === 'more' && state.view) {
-      const hit = Object.entries(ROOMS).find(([, R]) => R.tiles.some((t) => t.to === `more:${state.view}`) || (R.hero && R.hero.to === `more:${state.view}`));
-      r = hit ? hit[0] : null;
-    }
-    return tabsFor().some(([k]) => k === r) ? r : 'home';
-  };
-  const barKey = roomOf;
-  const svgI = (d, w = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-  const BAR_ICON = {
-    home: svgI('M3 11l9-7 9 7v9h-6v-6H9v6H3z'),
-    counter: svgI('M3 10h18v10H3zM3 10l2-6h14l2 6M8 14h4'),
-    ordersroom: svgI('M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2'),
-    godown: svgI('M3 9l9-6 9 6v11H3zM7 20v-8h10v8M7 15h10'),
-    hisaab: svgI('M7 4h10M7 9h10M8 4c6 0 6 9 0 9l7 7'),
-    team: svgI('M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.5'),
-  };
-  const ROOM_NAME = { home: 'Aaj', counter: 'Counter', ordersroom: 'Orders', godown: 'Godown', hisaab: 'Hisaab', team: 'Team' };
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // "+ Bill" only where billing happens: Home, Orders, Sales, Store
+  const BILL_TABS = ['home', 'orders', 'sales', 'store'];
+  const tabsFor = () => ALL_TABS.filter(([k]) => k !== 'finance' || isPartner());
 
   function render() {
     $app.innerHTML = `
       <div class="shell">
         <header class="top">
           <div class="brand brand-full"><img class="brand-logo" src="${BR}logo-white.png" alt="SINDIICAT"><small class="team-tag">Team</small></div>
-          <button class="ask-pill" id="gsBtn" aria-label="Ask or search anything"><span class="ask-ico">${ICON.search}</span><span class="ask-t">Search…</span>${SR ? `<span class="ask-mic">${svgI('M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3', 2)}</span>` : ''}</button>
+          <button class="ask-pill" id="gsBtn" aria-label="Search anything"><span class="ask-ico">${ICON.search}</span><span class="ask-t">Search…</span>${SR ? `<span class="ask-mic">${svgI('M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3', 2)}</span>` : ''}</button>
           <div class="top-right">
+
             <button class="bell" id="bell" aria-label="Alerts">${ICON.bell}<span class="badge" id="bellBadge" hidden></span></button>
             <button class="me-chip" id="me" title="Sign out">${esc(state.me.name.split(' ')[0])}</button>
           </div>
         </header>
-        ${!tabsFor().some(([k]) => k === state.tab) && state.tab !== 'more' ? `<button class="linkish sub-back" id="subBack">‹ ${ROOM_NAME[roomOf()]}</button>` : ''}
         <main id="view"><div class="empty loading">Loading…</div></main>
       </div>
-      <nav class="tabs v2 rooms">${tabsFor().map(([k, label]) => `
-        <button data-tab="${k}" class="${roomOf() === k ? 'on' : ''}" aria-label="${label}">
-          <span class="ico">${BAR_ICON[k]}</span>${label}<span class="badge" id="badge-${k}" hidden></span></button>`).join('')}
+      ${BILL_TABS.includes(state.tab) && !state.view ? '<button class="fab" id="fabBill" aria-label="New bill">+ Bill</button>' : ''}
+      <nav class="tabs">${tabsFor().map(([k, label]) => `
+        <button data-tab="${k}" class="${state.tab === k || (k === 'sales' && state.tab === 'sell') ? 'on' : ''}" aria-label="${label}">
+          <span class="ico">${ICON[k]}</span>${label}${k === 'orders' || k === 'more' ? `<span class="badge" id="badge-${k}" hidden></span>` : ''}</button>`).join('')}
       </nav>`;
     document.getElementById('bell').onclick = openNotifs;
     document.getElementById('gsBtn').onclick = (e) => openSearch({ voice: !!(e.target.closest && e.target.closest('.ask-mic')) });
+    const fab = document.getElementById('fabBill'); if (fab) fab.onclick = () => go('sell');
     document.getElementById('me').onclick = async () => {
       const dz = window.ZSDust;
       if (dz) setTimeout(() => { const b = document.getElementById('dustTog'); if (b) b.onclick = () => { dz.set(!dz.on()); b.textContent = `Neon dust: ${dz.on() ? 'On' : 'Off'}`; b.classList.toggle('on', dz.on()); }; }, 50);
       const ok = await ask({ title: 'Sign out?', html: `<p class="muted">Signed in as ${esc(state.me.name)} (${esc(state.me.role)}).</p>${dz ? `<p class="muted" style="margin-top:14px">Background on this phone</p><button type="button" class="btn small outline dust-tog ${dz.on() ? 'on' : ''}" id="dustTog">Neon dust: ${dz.on() ? 'On' : 'Off'}</button>` : ''}`, ok: 'Sign out', okClass: 'bad' });
       if (ok) sb.auth.signOut();
     };
-    const sbk = document.getElementById('subBack'); if (sbk) sbk.onclick = () => go(roomOf());
     document.querySelectorAll('nav.tabs button').forEach((b) => {
-      b.onclick = () => { state.tab = b.dataset.tab; state.view = null; state.fromRoom = null; render(); window.scrollTo(0, 0); };
+      b.onclick = () => { state.tab = b.dataset.tab; state.view = null; render(); window.scrollTo(0, 0); };
     });
     updateBell();
     const view = document.getElementById('view');
@@ -622,12 +713,7 @@
     (fn || VIEWS.home)(view).catch((e) => { view.innerHTML = `<div class="card warnbox">Something went wrong: ${esc(errText(e))}</div>`; });
     updateBadges();
   }
-  function go(tab, view = null) {
-    if (isPartner() && (tab === 'finance' || tab === 'reports')) { state.moneySub = tab; tab = 'money'; }
-    if (tab === 'more' && !view) tab = state.tab === 'more' ? roomOf() : (tabsFor().some(([k]) => k === state.tab) ? state.tab : roomOf());
-    state.fromRoom = state.pendingRoom || null; state.pendingRoom = null;
-    state.tab = tab; state.view = view; closePanel(); render(); window.scrollTo(0, 0);
-  }
+  function go(tab, view = null) { state.tab = tab; state.view = view; closePanel(); render(); window.scrollTo(0, 0); }
 
   async function updateBadges() {
     try {
@@ -639,9 +725,8 @@
       const act = orders.filter((o) => !(o.payment_method === 'online' && o.payment_status === 'pending')).length;
       const myApprovals = reqs.filter((r) => !(r.voters || []).some((v) => v.member_id === state.me.id)).length;
       const set = (id, n) => { const b = document.getElementById(id); if (b) { b.textContent = n; b.hidden = !n; } };
-      set('badge-ordersroom', act + svc.length);
-      set('badge-hisaab', myApprovals);
-      set('badge-home', 0);
+      set('badge-orders', act);
+      set('badge-more', svc.length + myApprovals);
       state.counts = { act, svc: svc.length, approvals: myApprovals };
     } catch (_) { /* badges are optional */ }
   }
@@ -815,7 +900,7 @@
         <h1>${hello}, ${esc(state.me.name.split(' ')[0])}</h1>
         <p class="sub">${dateLine}</p>
         ${emp && pol ? `<div id="punchBox">${punchHtml(a, pol)}</div>` : ''}
-        <h2>Aaj ka kaam</h2>
+        <h2>Today's work</h2>
         <div class="work-tiles">
           ${[['placed', 'To confirm'], ['confirmed', 'To pack'], ['packed', 'To ship']].map(([k, l]) => `
             <button class="work-tile ${count(k) ? 'hot' : ''}" data-of="${k}"><b>${count(k)}</b><span>${l}</span></button>`).join('')}
@@ -860,11 +945,6 @@
       view.innerHTML = `
         <h1>${hello}, ${esc(state.me.name.split(' ')[0])}</h1>
         <p class="sub">${dateLine}</p>
-        <h2>Aaj ka kaam${actions.length ? ` <span class="h2-n">· ${actions.length} need${actions.length === 1 ? 's' : ''} you</span>` : ''}</h2>
-        ${doNext(actions)}
-        <h2>Team &amp; growth</h2>
-        <div class="tg-row">${ROOMS.team.tiles.filter(seeTile).slice(0, 8).map((t, i) => `<button data-tg="${i}"><span class="mt-ico">${svgI(MI[t.icon])}</span><span>${esc(t.label)}</span></button>`).join('')}</div>
-        <button class="linkish" data-goto="team" style="margin-top:6px">All of Team &amp; growth ›</button>
         <div class="money-hero">
           <div class="mh-main"><div class="k">Sold today</div><div class="v">${esc(inr(tv.value))}</div><div class="s">${tv.orders} orders · ${tv.pieces} pcs</div></div>
           <div class="mh-cell"><div class="k">${esc(monthName(m0))} sales</div><div class="v">${esc(inr(monthSales))}</div></div>
@@ -883,6 +963,8 @@
           ${holding.length ? `<div class="due-h">Store cash partners have taken</div>${holding.map((h) => `<div class="due-row static"><span class="work-main"><b>${esc(h.name)}</b><small>${h.handovers} handover${h.handovers === 1 ? '' : 's'}</small></span><span class="amt">${esc(inr(h.collected))}</span></div>`).join('')}` : ''}
         </div>
         ${partnerCards}
+        <h2>Do next</h2>
+        ${doNext(actions)}
         ${targetCard}
         ${newBill}
         ${cashCard}
@@ -910,7 +992,6 @@
       demandCard(view.querySelector('#demandBox'));
     }
     view.querySelectorAll('[data-a]').forEach((b) => { b.onclick = actions[Number(b.dataset.a)][4]; });
-    view.querySelectorAll('[data-tg]').forEach((b) => { b.onclick = () => openTile(ROOMS.team.tiles.filter(seeTile)[Number(b.dataset.tg)]); });
     view.querySelectorAll('[data-rep]').forEach((b) => { b.onclick = () => { state.report = b.dataset.rep; go('reports'); }; });
     view.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => go('more', b.dataset.go); });
     view.querySelectorAll('[data-goto]').forEach((b) => { b.onclick = () => go(b.dataset.goto); });
@@ -1933,183 +2014,37 @@
     draw();
   }
 
-  // ================================================================ MONEY (partners): Finance + Reports in one tab
-  VIEWS.money = async (view) => {
-    if (!isPartner()) return VIEWS.reports(view);
-    const sub = state.moneySub === 'reports' ? 'reports' : 'finance';
+  VIEWS.more = async (view) => {
     await updateBadges();
-    const n = (state.counts || {}).approvals || 0;
-    view.innerHTML = `
-      ${n ? `<button class="appr-strip" id="toAppr"><span><b>${n} approval${n > 1 ? 's' : ''} waiting for you</b><span class="d">Tap to approve or reject</span></span><span class="go">›</span></button>` : ''}
-      <div class="seg money-seg">${[['finance', 'Finance'], ['reports', 'Reports']].map(([k, l]) => `<button data-ms="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-      <div id="moneyBody"><div class="empty loading">Loading…</div></div>`;
-    const ta = view.querySelector('#toAppr'); if (ta) ta.onclick = () => go('more', 'approvals');
-    view.querySelectorAll('[data-ms]').forEach((b) => { b.onclick = () => { state.moneySub = b.dataset.ms; VIEWS.money(view); }; });
-    await VIEWS[sub](view.querySelector('#moneyBody'));
-  };
-
-  // ================================================================ MORE: category chips + big tiles
-  const MI = {
-    approvals: 'M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-    requests: 'M12 8v8M8 12h8M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-    books: 'M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM8 7h7M8 11h7',
-    partners: 'M12 3v9h9M21 12a9 9 0 1 1-9-9',
-    close: 'M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3',
-    po: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
-    production: 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5',
-    visits: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 8.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z',
-    store: 'M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M9 20v-6h6v6',
-    sales: 'M5 20V10M12 20V4M19 20v-7',
-    stock: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10',
-    returns: 'M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12 2.5M18.5 9A7 7 0 0 0 6.5 6.5',
-    coupons: 'M3 12V4h8l10 10-8 8-10-10zM7.5 8.5h.01',
-    influencers: 'M3 11v2l13 5V6L3 11zM16 9a3 3 0 0 1 0 6M6 13v5h3',
-    reports: 'M5 20V10M12 20V4M19 20v-7',
-    hr: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
-    decisions: 'M4 20h16M6 16V8h12v8M9 12l2 2 4-4',
-    log: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-    settings: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
-    password: 'M14 7a4 4 0 1 1-3.4 6.1L4 19.5V16h3v-3h3',
-    shop: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
-  };
-  const miSvg = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${MI[k]}"/></svg>`;
-  // ================================================================ ROOMS (Counter, Orders, Godown, Hisaab, Team)
-  Object.assign(MI, {
-    plus: MI.requests, layers: MI.production, doc: MI.po, book: MI.books, lock: MI.close, mega: MI.influencers, vote: MI.decisions,
-    bill: 'M12 5v14M5 12h14', scan: 'M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M7 12h10', cash: 'M3 7h18v10H3zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
-    hand: 'M7 11l4-4 3 3 4-4M17 6h3v3M4 20h16', wallet: 'M4 7h15a1 1 0 0 1 1 1v10H4zM4 7l12-3v3M16 13h1', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
-    pack: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10', bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2', print: 'M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z',
-    whatsapp: 'M4 20l1.4-4A8 8 0 1 1 8 18.6zM9 9c0 3 3 6 6 6', pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z',
-    star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', qr: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2z',
-    tag: 'M3 12V4h8l10 10-8 8-10-10zM7.5 8.5h.01', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
-    truck: 'M3 6h11v10H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01', alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
-    pie: 'M12 3v9h9M21 12a9 9 0 1 1-9-9', percent: 'M19 5L5 19M7 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM17 16a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
-    list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', slip: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', leave: 'M4 6h16v14H4zM4 10h16M9 15l2 2 4-4',
-    target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', team: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M17 11a3 3 0 1 0 0-6M22 21a6 6 0 0 0-4-5.5',
-    check: 'M9 12l2 2 4-4M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z', chart: 'M5 20V10M12 20V4M19 20v-7', history: 'M12 7v5l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-  });
-  // t(label, hint, icon, where, extra) · where: 'tab:x' | 'more:x' | 'rep:x' (a report) | 'shop' | 'scan'
-  // p: partners only, e: Mahendra only, kw: extra words people may type (English + Hinglish)
-  const T = (label, hint, icon, to, x = {}) => ({ label, hint, icon, to, ...x });
-  const ROOMS = {
-    counter: { name: 'Counter', sub: 'Billing, cash and the store day', color: 'var(--lime)',
-      hero: T('New bill', 'Scan tags or pick tees', 'bill', 'tab:sell', { kw: 'bill billing sell bechna invoice counter sale' }),
-      tiles: [
-        T('Scan tag', 'Add a tee by its QR tag', 'scan', 'scan', { kw: 'qr barcode scan' }),
-        T("Today's sales", 'Bills and online sales by day', 'chart', 'tab:sales', { kw: 'aaj ki sale bikri sales today' }),
-        T('Store day', 'Open, close, count cash', 'cal', 'tab:store', { kw: 'open close shop dukan register' }),
-        T('Store cash', 'Close the day, hand over cash', 'cash', 'more:cash', { kw: 'galla cash drawer handover close day' }),
-        T('Petty cash', 'Give, spend, take back', 'wallet', 'tab:store', { kw: 'petty chhota kharcha' }),
-        T('Coupons & combos', 'Codes for the counter', 'tag', 'more:coupons', { kw: 'coupon discount code combo offer' }),
-      ] },
-    ordersroom: { name: 'Orders', sub: 'Online orders and customers', color: 'var(--orange)',
-      hero: T('All orders', 'Confirm, pack, ship', 'bag', 'tab:orders', { kw: 'order parcel pack ship confirm' }),
-      tiles: [
-        T('Returns & exchanges', 'Approve or reject requests', 'returns', 'more:returns', { kw: 'return exchange refund wapas replace' }),
-        T('Print invoice + label', 'Open an order, tap Print', 'print', 'tab:orders', { kw: 'invoice label print shipping' }),
-        T('Invoice on WhatsApp', 'Open an order, tap WhatsApp', 'whatsapp', 'tab:orders', { kw: 'whatsapp send invoice customer' }),
-        T('RTO & COD', 'RTO by city, no-COD pincodes', 'pin', 'rep:returns', { p: 1, kw: 'rto cod pincode courier return' }),
-        T('Top customers', 'Who buys most', 'star', 'rep:customers', { p: 1, kw: 'customer grahak top buyers' }),
-      ] },
-    godown: { name: 'Godown', sub: 'Stock, making and buying', color: 'var(--blue)', fits: true,
-      hero: T('Stock', 'Every tee, colour and size', 'pack', 'tab:stock', { kw: 'stock maal inventory size colour godown' }),
-      tiles: [
-        T('Print QR price tags', 'Open a tee, pick a size, print', 'qr', 'tab:stock', { kw: 'qr tag price tag label sticker print' }),
-        T('Price & badge', 'New, Bestseller, price change', 'tag', 'tab:stock', { p: 1, kw: 'price rate badge bestseller new sale' }),
-        T('Publish to shop', 'Show a tee online', 'globe', 'tab:stock', { p: 1, kw: 'publish website online listing' }),
-        T('Production', 'Blanks to ready stock', 'layers', 'more:production', { kw: 'production printing batch making dtf' }),
-        T('Purchase orders', 'Make, approve, send on WhatsApp', 'doc', 'more:po', { kw: 'po purchase order vendor supplier whatsapp a4 buy' }),
-        T('Receive goods', 'Open a PO, tick what arrived', 'truck', 'more:po', { kw: 'receive goods delivery arrived maal aaya' }),
-        T('Report damage', 'Open a tee, report damaged pieces', 'alert', 'tab:stock', { kw: 'damage damaged missing kharab' }),
-        T('Vendor visits', 'Tick-box factory notes', 'pin', 'more:visits', { p: 1, kw: 'vendor visit factory manufacturer ludhiana mumbai delhi' }),
-      ] },
-    hisaab: { name: 'Hisaab', sub: 'Partners only · money and accounts', color: 'var(--teal)', p: 1,
-      hero: T('Approvals', 'Approve or reject', 'check', 'more:approvals', { kw: 'approve approval vote pending' }),
-      tiles: [
-        T('New money entry', 'Capital, payout, expense, income', 'plus', 'more:requests', { kw: 'money capital investment payout expense kharcha income paisa screenshot' }),
-        T('Books', 'Every rupee in and out', 'book', 'more:books', { kw: 'books ledger hisaab khata entries' }),
-        T('Partner shares', 'Invested, profit, settle-up', 'pie', 'more:partners', { kw: 'partner share split settle profit' }),
-        T('Month close', 'Check bank, lock month', 'lock', 'more:close', { kw: 'month close bank lock' }),
-        T('Profit & loss', 'Month, quarter, FY', 'chart', 'tab:finance', { kw: 'profit loss p&l finance munafa ebitda' }),
-        T('Reports', 'Best sellers, ads, forecast', 'chart', 'tab:reports', { kw: 'report analysis best seller forecast ads' }),
-        T('Tax & GST', 'GST, income tax', 'percent', 'tab:finance', { kw: 'tax gst income tax compliance' }),
-        T('Cost sheet', 'What a tee costs', 'list', 'more:costs', { kw: 'cost costing lagat' }),
-        T('Finance inputs', 'Depreciation, overheads', 'list', 'more:fininputs', { kw: 'depreciation overhead' }),
-        T('Change log', 'Price and PO changes', 'history', 'more:changelog', { kw: 'change log history' }),
-      ] },
-    team: { name: 'Team', sub: 'People, growth and settings', color: 'var(--teal)',
-      hero: T('Team & HR', 'Attendance, leave, salary', 'team', 'more:hr', { kw: 'attendance check in leave chhutti salary pagar payslip hr' }),
-      tiles: [
-        T('Expenses', 'Record one with the bill photo', 'plus', 'more:requests', { e: 1, kw: 'expense kharcha bill' }),
-        T('Payslips', 'Salary by month', 'slip', 'more:hr', { kw: 'payslip salary slip pagar' }),
-        T('Influencers', 'Codes, gifts, payments', 'mega', 'more:influencers', { kw: 'influencer creator promotion gift' }),
-        T('Coupons & combos', 'Online and store codes', 'tag', 'more:coupons', { kw: 'coupon code combo discount' }),
-        T('Sales targets', 'Monthly targets', 'target', 'more:targets', { p: 1, kw: 'target goal' }),
-        T('Demand report', 'What customers ask for', 'chart', 'tab:reports', { e: 1, kw: 'demand report best seller' }),
-        T('Partner voting', 'Big decisions', 'vote', 'more:decisions', { p: 1, kw: 'vote voting decision' }),
-        T('Activity log', 'Who did what, when', 'log', 'more:log', { p: 1, kw: 'activity log audit history' }),
-        T('Settings', 'Shop, money, HR rules', 'settings', 'more:settings', { kw: 'settings setting rules' }),
-        T('My password', 'Change your login', 'password', 'more:password', { kw: 'password login' }),
-        T('Open the shop', 'See what customers see', 'shop', 'shop', { kw: 'website shop store online' }),
-      ] },
-  };
-  const seeTile = (t) => (isPartner() ? !t.e : !t.p);
-  function openTile(t) {
-    const to = t.to;
-    if (to === 'shop') return openExternal(shopUrl());
-    const here = tabsFor().some(([k]) => k === state.tab) ? state.tab : roomOf();
-    if (here !== 'home') state.pendingRoom = here; // back link returns to the room the tile was in
-    if (to === 'scan') { state.autoScan = true; return go('sell'); }
-    if (to.startsWith('rep:')) { state.report = to.slice(4); return go('reports'); }
-    if (to.startsWith('tab:')) return go(to.slice(4));
-    return go('more', to.slice(5));
-  }
-  const tileBadge = (t) => {
     const c = state.counts || {};
-    return t.to === 'more:approvals' ? c.approvals : t.to === 'more:returns' ? c.svc : t.to === 'tab:orders' && t.icon === 'bag' ? c.act : 0;
-  };
-  async function roomView(key, view) {
-    const R = ROOMS[key];
-    if (!R || (R.p && !isPartner())) { view.innerHTML = '<div class="empty">This room is for partners.</div>'; return; }
-    await updateBadges();
-    const tiles = R.tiles.filter(seeTile);
-    let fitBar = '', stats = '';
-    if (R.fits) {
-      await loadStock().catch(() => {});
-      const fit = state.fitFilter === 'regular' ? 'regular' : 'oversized';
-      const vs = (state.stock || []).filter((v) => v.active && v.product_active !== false && (v.fit || 'oversized') === fit);
-      const lim = Number((state.settings || {}).low_stock_limit) || 3;
-      const ready = vs.reduce((n, v) => n + Math.max(0, Number(v.stock) || 0), 0);
-      const low = vs.filter((v) => Number(v.stock) <= lim).length;
-      fitBar = `<div class="fit-switch" role="tablist" aria-label="Product type">
-        ${[['oversized', 'Oversized'], ['regular', 'Regular fit']].map(([k, l]) => `<button role="tab" aria-selected="${fit === k}" data-fit="${k}" class="${fit === k ? 'on' : ''}">${l}</button>`).join('')}
-        <button disabled title="Hoodies are being added">Hoodies <small>soon</small></button></div>`;
-      stats = `<div class="room-stats"><div><span>Ready to sell</span><b>${ready} pcs</b></div><div><span>Running low</span><b class="${low ? 'warn' : ''}">${low} size${low === 1 ? '' : 's'}</b></div></div>`;
-    }
-    const heroBadge = tileBadge(R.hero);
+    const items = [
+      ['returns', 'Returns & exchanges', 'Replacement and return requests from customers', c.svc],
+      isPartner() && ['approvals', 'Approvals', 'Expenses, payouts, price changes, damaged stock', c.approvals],
+      ['requests', isPartner() ? 'New money entry' : 'Expenses', isPartner() ? 'Expense, income, capital, payout' : 'Record an expense with the bill photo'],
+      ['po', 'Purchase orders', 'POs to vendors with GST, approvals and A4 PDF', c.po],
+      isPartner() && ['visits', 'Vendor visits', 'Tick-box notes from manufacturer meetings'],
+      ['production', 'Production tracker', 'Batches from blanks to ready stock'],
+      ['hr', isPartner() ? 'Team & HR' : 'My attendance', isPartner() ? 'Attendance, leave, salary, HR rules' : 'Check in, leave, my salary'],
+      ['coupons', 'Coupons & combos', 'Online and store codes, combo offers'],
+      ['influencers', 'Influencers', 'Who promotes us and what it brings'],
+      isPartner() && ['decisions', 'Partner voting', 'Big decisions, voted and recorded'],
+      isPartner() && ['books', 'Books', 'Every rupee in and out'],
+      isPartner() && ['partners', 'Partners', 'Each partner\'s investment and share'],
+      isPartner() && ['close', 'Month close', 'Check the bank and lock the month'],
+      isPartner() && ['log', 'Activity log', 'Who did what, when'],
+      ['settings', 'Settings', 'Everything partners can change: shop, money, HR, targets, codes'],
+      ['password', 'My password', 'Change your login password'],
+    ].filter(Boolean);
     view.innerHTML = `
-      <div class="room" style="--room:${R.color}">
-        <h1 class="room-title">${esc(R.name)}</h1>
-        <p class="sub">${esc(R.sub)}</p>
-        ${fitBar}${stats}
-        <button class="room-hero" data-t="hero"><span class="rh-ico">${svgI(MI[R.hero.icon], 2)}</span>
-          <span class="rh-t"><b>${esc(R.hero.label)}</b><span>${esc(R.hero.hint)}</span></span>${heroBadge ? `<span class="mt-badge">${heroBadge}</span>` : ''}</button>
-        <div class="room-tiles">${tiles.map((t, i) => { const n = tileBadge(t); return `
-          <button data-t="${i}"><span class="mt-ico">${svgI(MI[t.icon])}</span><span class="rt-t"><b>${esc(t.label)}</b><span>${esc(t.hint)}</span></span>${n ? `<span class="mt-badge">${n}</span>` : ''}</button>`; }).join('')}
-        </div>
+      <h1>More</h1>
+      <div class="menu">${items.map(([k, t, d, n]) => `<button data-v="${k}"><span><span>${esc(t)}</span><span class="d">${esc(d)}</span></span>${n ? `<span class="badge">${n}</span>` : ''}</button>`).join('')}
+        <button id="openShop"><span><span>Open the shop</span><span class="d">See what customers see</span></span></button>
       </div>`;
-    view.querySelectorAll('[data-fit]').forEach((b) => { b.onclick = () => { state.fitFilter = b.dataset.fit; roomView(key, view); }; });
-    view.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => openTile(b.dataset.t === 'hero' ? R.hero : tiles[Number(b.dataset.t)]); });
-  }
-  VIEWS.counter = (view) => roomView('counter', view);
-  VIEWS.ordersroom = (view) => roomView('ordersroom', view);
-  VIEWS.godown = (view) => roomView('godown', view);
-  VIEWS.hisaab = (view) => roomView('hisaab', view);
-  VIEWS.team = (view) => roomView('team', view);
-  VIEWS.more = (view) => roomView(isPartner() ? 'team' : 'team', view);
-
-  const backBtn = '<button class="linkish back-room" id="back" style="margin-top:14px">‹ Back</button>';
-  const wireBack = (view) => { const b = view.querySelector('#back'); if (b) { b.textContent = `‹ ${ROOM_NAME[roomOf()]}`; b.onclick = () => go(roomOf()); } };
+    view.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => go('more', b.dataset.v); });
+    view.querySelector('#openShop').onclick = () => openExternal(shopUrl());
+  };
+  const backBtn = '<button class="linkish" id="back" style="margin-top:14px">‹ More</button>';
+  const wireBack = (view) => { const b = view.querySelector('#back'); if (b) b.onclick = () => go('more'); };
 
   // ================================================================ VENDOR VISITS (partners)
   // Tick-box notes taken while meeting t-shirt manufacturers on sourcing trips.
@@ -5023,7 +4958,7 @@
         if (dlg) return dlg.close();
         if (document.querySelector('.zs-moment')) return document.querySelector('.zs-moment').remove();
         if (panelEl) return closePanel();
-        if (!tabsFor().some(([k]) => k === state.tab)) return go(roomOf());
+        if (state.tab === 'more' && state.view) return go('more');
         if (state.me && state.tab !== 'home') return go('home');
         Plug.App.exitApp();
       });
