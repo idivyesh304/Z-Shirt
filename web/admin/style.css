@@ -1174,3 +1174,40 @@ nav.tabs button { max-width: 120px; }
 .seg.top-seg { margin: 12px 0 4px; position: relative; }
 .seg.top-seg button { position: relative; }
 .seg.top-seg .badge { position: absolute; top: 2px; right: 6px; }
+
+/* ===== Approvals bar (partners, top of every screen) + Monthly bills · 1 Dec 2026 ===== */
+.appr-bar { flex: 1 1 100%; order: 99; display: flex; align-items: center; gap: 12px; width: 100%; margin: 4px 0 0; padding: 9px 12px;
+  border-radius: 16px; border: 1px solid rgba(231, 130, 107, .55); background: #2a0f0b; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+.appr-bar[hidden] { display: none; }
+.appr-bar .ab-n { min-width: 34px; height: 34px; padding: 0 8px; border-radius: 12px; background: #E7826B; color: #1A0905; font-weight: 800; font-size: 17px;
+  display: flex; align-items: center; justify-content: center; }
+.appr-bar .ab-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.appr-bar .ab-t b { font-size: 14px; color: #F2A592; }
+.appr-bar .ab-t small { font-size: 12px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.appr-bar .ab-go { font-weight: 800; color: #F2A592; font-size: 13px; white-space: nowrap; }
+
+.bill-month { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0; }
+.bill-month b { font-size: 16px; }
+.bill-kpi { grid-template-columns: repeat(3, 1fr) !important; }
+.bill-kpi div { background: var(--bg-2) !important; }
+.bill-kpi span { display: block; font-size: 11.5px; color: #9EA3B3; font-weight: 600; }
+.bill-kpi b { font-size: 16px; }
+.bill-kpi b.ok, .bill-st.ok { color: #7FD1A8; }
+.bill-kpi b.warn { color: #F2A592; }
+.bill-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.card.bill.off { opacity: .55; }
+.bill-top { display: flex; justify-content: space-between; gap: 10px; }
+.bill-top > span:first-child { display: flex; flex-direction: column; min-width: 0; }
+.bill-top small { color: #9EA3B3; font-size: 12px; }
+.bill-amt { text-align: right; font-weight: 800; font-size: 16px; display: flex; flex-direction: column; align-items: flex-end; }
+.bill-st { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .06); margin-top: 3px; white-space: nowrap; }
+.bill-st.bad { color: #1A0905; background: #E7826B; }
+.bill-st.warn { color: #E9B45A; background: rgba(233, 180, 90, .14); }
+.bill-st.wait { color: #8FB0FF; background: rgba(143, 176, 255, .14); }
+.bill-st.ok { background: rgba(127, 209, 168, .14); }
+.bill-st.muted { color: #9EA3B3; }
+header.top { flex-wrap: wrap; }
+header.top .ask-pill { flex: 1 1 0 !important; min-width: 0; }
+header.top .brand-full, header.top .top-right { flex: 0 0 auto !important; }
+header.top { background: rgba(6, 8, 10, .96); }

@@ -441,7 +441,7 @@
       tiles: [
         T('Scan tag', 'Add a tee by its QR tag', 'scan', 'scan', { kw: 'qr barcode scan' }),
         T("Today's sales", 'Bills and online sales by day', 'chart', 'tab:sales', { kw: 'aaj ki sale bikri sales today' }),
-        T('Store day', 'Open, close, count cash', 'cal', 'tab:store', { kw: 'open close shop dukan register' }),
+        T('HQ day', 'Open, close, count cash', 'cal', 'tab:store', { kw: 'hq store open close shop dukan register office' }),
         T('Store cash', 'Close the day, hand over cash', 'cash', 'more:cash', { kw: 'galla cash drawer handover close day' }),
         T('Petty cash', 'Give, spend, take back', 'wallet', 'tab:store', { kw: 'petty chhota kharcha' }),
         T('Coupons & combos', 'Codes for the counter', 'tag', 'more:coupons', { kw: 'coupon discount code combo offer' }),
@@ -471,6 +471,7 @@
       hero: T('Approvals', 'Approve or reject', 'check', 'more:approvals', { kw: 'approve approval vote pending' }),
       tiles: [
         T('New money entry', 'Capital, payout, expense, income', 'plus', 'more:requests', { kw: 'money capital investment payout expense kharcha income paisa screenshot' }),
+        T('Monthly bills', 'Rent, salary, light, internet', 'cal', 'more:bills', { kw: 'monthly bills fixed cost rent kiraya light bijli electricity internet wifi salary pagar phone due' }),
         T('Books', 'Every rupee in and out', 'book', 'more:books', { kw: 'books ledger hisaab khata entries' }),
         T('Partner shares', 'Invested, profit, settle-up', 'pie', 'more:partners', { kw: 'partner share split settle profit' }),
         T('Month close', 'Check bank, lock month', 'lock', 'more:close', { kw: 'month close bank lock' }),
@@ -674,12 +675,12 @@
   }
 
   // ================================================================ shell
-  // Bottom bar: Home · Daily (Orders, Stock, Store) · Finance (Sales, Finance; partners) · Reports · More
-  const ALL_TABS = [['home', 'Home'], ['daily', 'Daily'], ['finance', 'Finance'], ['reports', 'Reports'], ['more', 'More']];
+  // Bottom bar: Home · Store (HQ, Stock, Orders) · Finance (Sales, Finance; partners) · Reports · More
+  const ALL_TABS = [['home', 'Home'], ['daily', 'Store'], ['finance', 'Finance'], ['reports', 'Reports'], ['more', 'More']];
   // "+ Bill" only where billing happens: Home and Daily
   const BILL_TABS = ['home', 'daily'];
   // screens that now live inside Daily or Finance
-  const DAILY_SUBS = () => [['orders', 'Orders'], ['stock', 'Stock'], ['store', 'Store'], ...(isPartner() ? [] : [['sales', 'Sales']])];
+  const DAILY_SUBS = () => [['store', 'HQ'], ['stock', 'Stock'], ['orders', 'Orders'], ...(isPartner() ? [] : [['sales', 'Sales']])];
   const tabsFor = () => ALL_TABS.filter(([k]) => k !== 'finance' || isPartner());
 
   function render() {
@@ -693,6 +694,7 @@
             <button class="bell" id="bell" aria-label="Alerts">${ICON.bell}<span class="badge" id="bellBadge" hidden></span></button>
             <button class="me-chip" id="me" title="Sign out">${esc(state.me.name.split(' ')[0])}</button>
           </div>
+          ${isPartner() ? '<button class="appr-bar" id="apprBar" hidden></button>' : ''}
         </header>
         <main id="view"><div class="empty loading">Loading…</div></main>
       </div>
@@ -731,13 +733,23 @@
       const [orders, svc, reqs] = await Promise.all([
         q(sb.from('orders').select('id,status,payment_method,payment_status').in('status', ['placed', 'confirmed', 'packed'])),
         q(sb.from('service_requests').select('id').in('status', ['open', 'approved'])),
-        isPartner() ? q(sb.from('request_board').select('id,voters').eq('status', 'pending')) : Promise.resolve([]),
+        isPartner() ? q(sb.from('request_board').select('id,type,voters').eq('status', 'pending')) : Promise.resolve([]),
       ]);
       const act = orders.filter((o) => !(o.payment_method === 'online' && o.payment_status === 'pending')).length;
       const myApprovals = reqs.filter((r) => !(r.voters || []).some((v) => v.member_id === state.me.id)).length;
       const set = (id, n) => { const b = document.getElementById(id); if (b) { b.textContent = n; b.hidden = !n; } };
       set('badge-daily', act);
       set('badge-more', svc.length + myApprovals);
+      // partners: bar on top of every screen while approvals wait for them
+      const bar = document.getElementById('apprBar');
+      if (bar) {
+        const mine = reqs.filter((r) => !(r.voters || []).some((v) => v.member_id === state.me.id));
+        const kinds = {}; mine.forEach((r) => { const k = TYPE[r.type] || 'Other'; kinds[k] = (kinds[k] || 0) + 1; });
+        const what = Object.entries(kinds).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${n} ${k.toLowerCase()}${n > 1 && !/s$/.test(k) ? 's' : ''}`).join(' · ');
+        bar.hidden = !mine.length || state.view === 'approvals';
+        bar.innerHTML = `<span class="ab-n">${mine.length}</span><span class="ab-t"><b>${mine.length === 1 ? 'Approval' : 'Approvals'} waiting for you</b><small>${esc(what)}</small></span><span class="ab-go">Open ›</span>`;
+        bar.onclick = () => go('more', 'approvals');
+      }
       state.counts = { act, svc: svc.length, approvals: myApprovals };
     } catch (_) { /* badges are optional */ }
   }
@@ -753,7 +765,7 @@
     const m0 = monthKey();
     const none = Promise.resolve(null);
     const safe = (p) => p.catch(() => null);
-    const [daily, active, svc, summary, reqs, att, pv, leaves, targets, pos, months, mstat, monthOrders, myToday, blanks, pol, held, tDay, tWeek] = await Promise.all([
+    const [daily, active, svc, summary, reqs, att, pv, leaves, targets, pos, months, mstat, monthOrders, myToday, blanks, pol, held, tDay, tWeek, bills] = await Promise.all([
       q(sb.from('sales_daily').select('*').gte('day', since)),
       q(sb.from('orders').select('id,status,payment_method,payment_status').in('status', ['placed', 'confirmed', 'packed'])),
       q(sb.from('service_requests').select('id,status').in('status', ['open', 'approved'])),
@@ -774,7 +786,9 @@
       P ? safe(q(sb.from('cash_with_partners').select('*'))) : none,
       safe(q(sb.rpc('target_now', { p_period: 'day' }))),
       safe(q(sb.rpc('target_now', { p_period: 'week' }))),
+      P ? safe(q(sb.rpc('monthly_bill_board', { p_month: null }))) : none,
     ]);
+    const billsDue = (bills || []).filter((b) => b.active && (b.status === 'overdue' || b.status === 'due_soon'));
     const t = daily.find((d) => d.day === todayKey()) || { orders: 0, value: 0, pieces: 0 };
     const ready = active.filter((o) => !(o.payment_method === 'online' && o.payment_status === 'pending'));
     const count = (s) => ready.filter((o) => o.status === s).length;
@@ -796,6 +810,7 @@
       [count('packed'), 'cyan', 'to ship', 'Packed, hand to courier', () => go('orders', null, (state.orderFilter = 'packed'))],
       [svc.length, 'pink', 'exchange / return requests', 'Customers waiting for a reply', () => go('more', 'returns')],
       [myApprovals, 'pink', 'approvals need you', 'Nothing moves until partners approve', () => go('more', 'approvals')],
+      [billsDue.length, 'pink', billsDue.length === 1 ? 'monthly bill to pay' : 'monthly bills to pay', billsDue.map((b) => b.name).slice(0, 3).join(', '), () => go('more', 'bills')],
       [low.length, 'pink', 'printed sizes running low', `At or below ${lim} pieces`, () => go('stock')],
       [lowBlanks.length, 'pink', 'blank tee sizes running low', 'Order plain tees before printing', () => go('stock')],
     ].filter((x) => x[0] > 0);
@@ -2030,9 +2045,9 @@
   // ================================================================ DAILY: Orders · Stock · Store (· Sales for Mahendra)
   VIEWS.daily = async (view) => {
     const subs = DAILY_SUBS();
-    const sub = subs.some(([k]) => k === state.dailySub) ? state.dailySub : 'orders';
+    const sub = subs.some(([k]) => k === state.dailySub) ? state.dailySub : subs[0][0];
     state.dailySub = sub;
-    view.innerHTML = `<div class="seg top-seg" role="tablist" aria-label="Daily">${subs.map(([k, l]) => `<button role="tab" aria-selected="${sub === k}" data-ds="${k}" class="${sub === k ? 'on' : ''}">${l}<span class="badge" id="seg-${k}" hidden></span></button>`).join('')}</div>
+    view.innerHTML = `<div class="seg top-seg" role="tablist" aria-label="Store">${subs.map(([k, l]) => `<button role="tab" aria-selected="${sub === k}" data-ds="${k}" class="${sub === k ? 'on' : ''}">${l}<span class="badge" id="seg-${k}" hidden></span></button>`).join('')}</div>
       <div id="dailyBody"><div class="empty loading">Loading…</div></div>`;
     view.querySelectorAll('[data-ds]').forEach((b) => { b.onclick = () => { state.dailySub = b.dataset.ds; state.view = null; VIEWS.daily(view); window.scrollTo(0, 0); }; });
     const c = state.counts || {};
@@ -2049,6 +2064,110 @@
     await (sub === 'sales' ? VIEWS.sales : VIEWS.financeMain)(view.querySelector('#finBody'));
   };
 
+  // ================================================================ MONTHLY BILLS (partners): fixed costs every month
+  const BILL_IDEAS = [['HQ rent', 'rent', 5], ['Mahendra salary', 'salary', 1], ['Light bill', 'rent', 10], ['Internet', 'rent', 10], ['Phone bill', 'rent', 10],
+    ['Water bill', 'rent', 10], ['Maintenance', 'rent', 10], ['CA / accountant fees', 'software', 10], ['Website & domain', 'software', 10], ['Apps & software', 'software', 10]];
+  const BILL_ST = { paid: ['Paid', 'ok'], waiting: ['Waiting for approval', 'wait'], overdue: ['Overdue', 'bad'], due_soon: ['Due soon', 'warn'], upcoming: ['Upcoming', 'muted'] };
+  const monthStart = (d) => `${d.slice(0, 7)}-01`;
+  const shiftMonth = (m, n) => { const d = new Date(`${m}T00:00:00`); d.setMonth(d.getMonth() + n); return d.toLocaleDateString('en-CA').slice(0, 7) + '-01'; };
+  VIEWS.bills = async (view) => {
+    if (!isPartner()) { view.innerHTML = '<div class="empty">Monthly bills are for partners.</div>'; return; }
+    const month = state.billMonth || monthStart(todayKey());
+    const rows = await q(sb.rpc('monthly_bill_board', { p_month: month }));
+    const label = new Date(`${month}T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    const act = rows.filter((b) => b.active);
+    const total = act.reduce((t, b) => t + Number(b.amount), 0);
+    const paid = rows.filter((b) => b.status === 'paid').reduce((t, b) => t + Number(b.paid_amount || 0), 0);
+    const left = act.filter((b) => b.status !== 'paid' && b.status !== 'waiting').reduce((t, b) => t + Number(b.amount), 0);
+    const cat = (c) => (EXP_CAT.find((x) => x[0] === c) || [0, c])[1];
+    view.innerHTML = `
+      <h1>Monthly bills</h1>
+      <p class="sub">Fixed costs you pay every month. Paying one records an expense in the books (with the bill photo and the usual approvals).</p>
+      <div class="bill-month"><button class="btn small outline" id="bmPrev" aria-label="Previous month">‹</button><b>${esc(label)}</b><button class="btn small outline" id="bmNext" aria-label="Next month">›</button></div>
+      <div class="kpi-row bill-kpi"><div><span>Every month</span><b>${esc(inr(total))}</b></div><div><span>Paid</span><b class="ok">${esc(inr(paid))}</b></div><div><span>Still to pay</span><b class="${left ? 'warn' : ''}">${esc(inr(left))}</b></div></div>
+      <div class="bill-list">${rows.length ? rows.map((b) => { const [st, cls] = BILL_ST[b.status] || [b.status, 'muted']; return `
+        <div class="card bill ${b.active ? '' : 'off'}">
+          <div class="bill-top"><span><b>${esc(b.name)}</b><small>${esc(cat(b.category))} · due ${esc(day(b.due_date))}${b.note ? ` · ${esc(b.note)}` : ''}</small></span>
+            <span class="bill-amt">${esc(inr(b.status === 'paid' ? b.paid_amount : b.amount))}<span class="bill-st ${cls}">${esc(st)}${b.paid_on ? ` ${esc(day(b.paid_on))}` : ''}</span></span></div>
+          <div class="actions">
+            ${b.active && !b.request_id ? `<button class="btn small" data-pay="${b.id}">Pay</button>` : ''}
+            ${b.request_id ? `<button class="btn small outline" data-req="${b.request_id}">See entry #${b.request_id}</button>` : ''}
+            ${b.active ? `<button class="btn small outline" data-edit="${b.id}">Edit</button>` : ''}
+          </div>
+        </div>`; }).join('') : '<div class="empty">No monthly bills yet. Add the ones you pay every month.</div>'}
+      </div>
+      <button class="btn block" id="bmAdd" style="margin-top:12px">+ Add a monthly bill</button>
+      ${rows.length < 4 ? `<p class="hint" style="margin-top:14px">Quick add:</p><div class="gs-tries">${BILL_IDEAS.filter(([n]) => !rows.some((b) => b.name.toLowerCase() === n.toLowerCase())).map(([n], k) => `<button data-idea="${k}">${esc(n)}</button>`).join('')}</div>` : ''}
+      ${backBtn}`;
+    wireBack(view);
+    const again = () => VIEWS.bills(view);
+    view.querySelector('#bmPrev').onclick = () => { state.billMonth = shiftMonth(month, -1); again(); };
+    view.querySelector('#bmNext').onclick = () => { state.billMonth = shiftMonth(month, 1); again(); };
+    view.querySelector('#bmAdd').onclick = () => billForm(null, again);
+    view.querySelectorAll('[data-idea]').forEach((b) => { const [n, c, d] = BILL_IDEAS[Number(b.dataset.idea)]; b.onclick = () => billForm({ name: n, category: c, due_day: d }, again); });
+    view.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => billForm(rows.find((x) => x.id === Number(b.dataset.edit)), again); });
+    view.querySelectorAll('[data-pay]').forEach((b) => { b.onclick = () => payBill(rows.find((x) => x.id === Number(b.dataset.pay)), month, again); });
+    view.querySelectorAll('[data-req]').forEach((b) => { b.onclick = () => go('more', 'approvals'); });
+  };
+  function billForm(b, done) {
+    const isNew = !b || !b.id;
+    const body = panel(`
+      <h2>${isNew ? 'Add a monthly bill' : `Edit ${esc(b.name)}`}</h2>
+      <form id="bf">
+        <label for="bfN">What is it for</label><input id="bfN" required maxlength="60" value="${esc((b && b.name) || '')}" placeholder="HQ rent, Light bill, Internet…">
+        <label for="bfA">Amount every month (₹)</label><input id="bfA" type="number" inputmode="decimal" min="0" step="1" required value="${b && b.amount != null ? esc(String(Number(b.amount))) : ''}" placeholder="For bills that change, put the usual amount">
+        <label for="bfD">Due on day</label><select id="bfD">${Array.from({ length: 28 }, (_, k) => k + 1).map((d) => `<option ${(b && b.due_day ? b.due_day : 5) === d ? 'selected' : ''}>${d}</option>`).join('')}</select>
+        <label for="bfC">Category in the books</label><select id="bfC">${EXP_CAT.map(([k, l]) => `<option value="${k}" ${(b && b.category ? b.category : 'rent') === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+        <label for="bfNote">Note (optional)</label><input id="bfNote" maxlength="120" value="${esc((b && b.note) || '')}" placeholder="Account no., who to pay, how">
+        <button class="btn block" style="margin-top:14px">${isNew ? 'Add bill' : 'Save changes'}</button>
+        ${isNew ? '' : '<button type="button" class="btn block outline" id="bfStop" style="margin-top:8px">Stop this bill</button>'}
+      </form>`);
+    const save = async (extra = {}) => {
+      try {
+        await q(sb.rpc('save_monthly_bill', { p: { id: b && b.id ? b.id : null, name: body.querySelector('#bfN').value, amount: body.querySelector('#bfA').value,
+          due_day: Number(body.querySelector('#bfD').value), category: body.querySelector('#bfC').value, note: body.querySelector('#bfNote').value, ...extra } }));
+        closePanel(); toast(extra.active === false ? 'Bill stopped. Past payments stay in the books.' : isNew ? 'Bill added' : 'Bill saved'); done();
+      } catch (e) { toast(errText(e), true); }
+    };
+    body.querySelector('#bf').onsubmit = (e) => { e.preventDefault(); save(); };
+    const stop = body.querySelector('#bfStop');
+    if (stop) stop.onclick = async () => { if (await ask({ title: `Stop ${b.name}?`, html: '<p class="muted">It leaves the list from now on. Payments already made stay in the books.</p>', ok: 'Stop bill' })) save({ active: false }); };
+  }
+  function payBill(b, month, done) {
+    const label = new Date(`${month}T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    const body = panel(`
+      <h2>Pay ${esc(b.name)}</h2>
+      <p class="muted">${esc(label)} · due ${esc(day(b.due_date))}</p>
+      <form id="pf">
+        <label for="pfA">Amount paid (₹)</label><input id="pfA" type="number" inputmode="decimal" min="1" step="0.01" required value="${esc(String(Number(b.amount)))}">
+        <label>Bill or payment screenshot</label>
+        <label class="btn outline block file-pick" for="pfP" style="margin-top:6px">Choose photo / PDF from phone</label>
+        <input id="pfP" type="file" accept="image/*,application/pdf" hidden>
+        <div class="hint" id="pfName">Required. Kept forever.</div>
+        <label for="pfNote">Note (optional)</label><input id="pfNote" maxlength="120" placeholder="UPI ref, paid by…">
+        <button class="btn block" id="pfGo" style="margin-top:14px">Record payment</button>
+        <p class="hint">Goes to the books as an expense (${esc((EXP_CAT.find((x) => x[0] === b.category) || [0, b.category])[1])}). Bigger amounts wait for partner approval, as usual.</p>
+      </form>`);
+    body.querySelector('#pfP').onchange = (e) => { const f = e.target.files[0]; if (f) body.querySelector('#pfName').textContent = `✓ ${f.name}`; };
+    body.querySelector('#pf').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = body.querySelector('#pfGo'); btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        const file = body.querySelector('#pfP').files[0];
+        if (!file) throw new Error('Add the bill or payment screenshot first.');
+        if (file.size > 10 * 1024 * 1024) throw new Error('File is larger than 10 MB.');
+        const path = `${state.session.user.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(-60)}`;
+        const { error } = await sb.storage.from('proofs').upload(path, file, { upsert: false });
+        if (error) throw error;
+        const note = body.querySelector('#pfNote').value.trim();
+        const id = await q(sb.rpc('raise_request', { p_type: 'expense', p_amount: num(body.querySelector('#pfA').value),
+          p_description: `${b.name} · ${label}${note ? ` · ${note}` : ''}`, p_proof_path: path,
+          p_payload: { category: b.category, monthly_bill_id: b.id, bill_month: month } }));
+        closePanel(); toast(`${b.name} recorded (entry #${id})`); C.chime(); done();
+      } catch (err) { toast(errText(err), true); btn.disabled = false; btn.textContent = 'Record payment'; }
+    };
+  }
+
   VIEWS.more = async (view) => {
     await updateBadges();
     const c = state.counts || {};
@@ -2063,6 +2182,7 @@
       ['coupons', 'Coupons & combos', 'Online and store codes, combo offers'],
       ['influencers', 'Influencers', 'Who promotes us and what it brings'],
       isPartner() && ['decisions', 'Partner voting', 'Big decisions, voted and recorded'],
+      isPartner() && ['bills', 'Monthly bills', 'Rent, salary, light, internet: due dates and paid', c.bills],
       isPartner() && ['books', 'Books', 'Every rupee in and out'],
       isPartner() && ['partners', 'Partners', 'Each partner\'s investment and share'],
       isPartner() && ['close', 'Month close', 'Check the bank and lock the month'],
@@ -3298,7 +3418,7 @@
     const low = state.stock.filter((v) => v.active && v.published && v.stock <= lim && !v.is_preorder).length;
     const myBal = (petty.find((x) => x.holder === state.me.id) || {}).balance;
     view.innerHTML = `
-      <h1>Store</h1>
+      <h1>HQ</h1>
       ${emp && pol ? `<div id="punchBox">${punchHtml(att[0], pol)}</div>` : ''}
       <div class="card store-day">
         <div class="row"><b>Store hours · ${esc(new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }))}</b>

@@ -64,6 +64,10 @@ ops -c "notify pgrst, 'reload schema'" >/dev/null 2>&1 || true
 if [ "$(ops -Atc "select 1 from pg_proc where proname = 'remind_pending_approvals'" 2>/dev/null || true)" = 1 ]; then
   ops -c "select cron.schedule('sindiicat-approval-reminders', '*/20 * * * *', 'select public.remind_pending_approvals()')" >/dev/null 2>&1 || say "could not set the reminder timer"
 fi
+# monthly bills reminder, every morning 9:30 IST
+if [ "$(ops -Atc "select 1 from pg_proc where proname = 'remind_monthly_bills'" 2>/dev/null || true)" = 1 ]; then
+  ops -c "select cron.schedule('sindiicat-monthly-bills', '0 4 * * *', 'select public.remind_monthly_bills()')" >/dev/null 2>&1 || say "could not set the bills timer"
+fi
 # public status (no secrets): which database changes are in, and the first line of any failure
 mkdir -p "$WEB/app"
 LAST=$(ops -Atc "select string_agg(file, ',' order by file) from sindiicat_ops.applied" 2>/dev/null | tr ',' '\n' | sort -V | tail -3 | paste -sd, - || true)
