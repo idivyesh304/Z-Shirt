@@ -652,7 +652,7 @@
       dataEl.innerHTML = html || (feats.length ? '' : `<div class="empty">Nothing found for “${esc(raw)}”. Try one word, an order number or a phone number.</div>`);
       out.querySelectorAll('[data-o]').forEach((b) => { b.onclick = () => { closePanel(); openOrder(Number(b.dataset.o)); }; });
       out.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { input.value = b.dataset.c; run(); }; });
-      out.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { closePanel(); state.tab = 'stock'; state.view = null; render(); setTimeout(() => openProductForm(Number(b.dataset.p)), 300); }; });
+      out.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { closePanel(); state.dailySub = 'stock'; state.tab = 'daily'; state.view = null; render(); setTimeout(() => openProductForm(Number(b.dataset.p)), 300); }; });
       out.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => { const v = vendors.find((x) => x.id === Number(b.dataset.v)); closePanel(); if (isPartner() || v.created_by === state.me.id) vendorForm(v, () => {}); else { state.poTab = 'vendors'; go('more', 'po'); } }; });
       out.querySelectorAll('[data-vv]').forEach((b) => { b.onclick = () => { const r = visits.find((x) => x.id === Number(b.dataset.vv)); closePanel(); openVisit(r, () => { if (state.view === 'visits') render(); }); }; });
     };
@@ -674,9 +674,12 @@
   }
 
   // ================================================================ shell
-  const ALL_TABS = [['home', 'Home'], ['stock', 'Stock'], ['orders', 'Orders'], ['sales', 'Sales'], ['store', 'Store'], ['finance', 'Finance'], ['reports', 'Reports'], ['more', 'More']];
-  // "+ Bill" only where billing happens: Home, Orders, Sales, Store
-  const BILL_TABS = ['home', 'orders', 'sales', 'store'];
+  // Bottom bar: Home · Daily (Orders, Stock, Store) · Finance (Sales, Finance; partners) · Reports · More
+  const ALL_TABS = [['home', 'Home'], ['daily', 'Daily'], ['finance', 'Finance'], ['reports', 'Reports'], ['more', 'More']];
+  // "+ Bill" only where billing happens: Home and Daily
+  const BILL_TABS = ['home', 'daily'];
+  // screens that now live inside Daily or Finance
+  const DAILY_SUBS = () => [['orders', 'Orders'], ['stock', 'Stock'], ['store', 'Store'], ...(isPartner() ? [] : [['sales', 'Sales']])];
   const tabsFor = () => ALL_TABS.filter(([k]) => k !== 'finance' || isPartner());
 
   function render() {
@@ -695,8 +698,8 @@
       </div>
       ${BILL_TABS.includes(state.tab) && !state.view ? '<button class="fab" id="fabBill" aria-label="New bill">+ Bill</button>' : ''}
       <nav class="tabs">${tabsFor().map(([k, label]) => `
-        <button data-tab="${k}" class="${state.tab === k || (k === 'sales' && state.tab === 'sell') ? 'on' : ''}" aria-label="${label}">
-          <span class="ico">${ICON[k]}</span>${label}${k === 'orders' || k === 'more' ? `<span class="badge" id="badge-${k}" hidden></span>` : ''}</button>`).join('')}
+        <button data-tab="${k}" class="${state.tab === k || (k === 'daily' && state.tab === 'sell') ? 'on' : ''}" aria-label="${label}">
+          <span class="ico">${ICON[k === 'daily' ? 'store' : k]}</span>${label}${k === 'daily' || k === 'more' ? `<span class="badge" id="badge-${k}" hidden></span>` : ''}</button>`).join('')}
       </nav>`;
     document.getElementById('bell').onclick = openNotifs;
     document.getElementById('gsBtn').onclick = (e) => openSearch({ voice: !!(e.target.closest && e.target.closest('.ask-mic')) });
@@ -716,7 +719,12 @@
     (fn || VIEWS.home)(view).catch((e) => { view.innerHTML = `<div class="card warnbox">Something went wrong: ${esc(errText(e))}</div>`; });
     updateBadges();
   }
-  function go(tab, view = null) { state.tab = tab; state.view = view; closePanel(); render(); window.scrollTo(0, 0); }
+  function go(tab, view = null) {
+    if (DAILY_SUBS().some(([k]) => k === tab)) { state.dailySub = tab; tab = 'daily'; }
+    else if (tab === 'sales') { state.finSub = 'sales'; tab = 'finance'; }
+    else if (tab === 'finance' && !view && state.finSub !== 'sales') state.finSub = 'finance';
+    state.tab = tab; state.view = view; closePanel(); render(); window.scrollTo(0, 0);
+  }
 
   async function updateBadges() {
     try {
@@ -728,7 +736,7 @@
       const act = orders.filter((o) => !(o.payment_method === 'online' && o.payment_status === 'pending')).length;
       const myApprovals = reqs.filter((r) => !(r.voters || []).some((v) => v.member_id === state.me.id)).length;
       const set = (id, n) => { const b = document.getElementById(id); if (b) { b.textContent = n; b.hidden = !n; } };
-      set('badge-orders', act);
+      set('badge-daily', act);
       set('badge-more', svc.length + myApprovals);
       state.counts = { act, svc: svc.length, approvals: myApprovals };
     } catch (_) { /* badges are optional */ }
@@ -2011,13 +2019,35 @@
           closePanel();
           if (!prod && P) C.confetti(0.7);
           toast(warn.length ? `Saved, but: ${warn.join(' · ')}` : prod ? 'Saved' : P ? `Live in the shop${added ? ` with ${added} pieces` : ''}!` : 'Draft saved. A partner will publish it.', !!warn.length);
-          state.tab = 'stock'; render();
+          state.dailySub = 'stock'; state.tab = 'daily'; render();
           return id;
         } catch (err) { toast(errText(err), true); btn.disabled = false; btn.textContent = prod ? 'Save changes' : P ? 'Save and publish' : 'Save draft'; }
       };
     };
     draw();
   }
+
+  // ================================================================ DAILY: Orders · Stock · Store (· Sales for Mahendra)
+  VIEWS.daily = async (view) => {
+    const subs = DAILY_SUBS();
+    const sub = subs.some(([k]) => k === state.dailySub) ? state.dailySub : 'orders';
+    state.dailySub = sub;
+    view.innerHTML = `<div class="seg top-seg" role="tablist" aria-label="Daily">${subs.map(([k, l]) => `<button role="tab" aria-selected="${sub === k}" data-ds="${k}" class="${sub === k ? 'on' : ''}">${l}<span class="badge" id="seg-${k}" hidden></span></button>`).join('')}</div>
+      <div id="dailyBody"><div class="empty loading">Loading…</div></div>`;
+    view.querySelectorAll('[data-ds]').forEach((b) => { b.onclick = () => { state.dailySub = b.dataset.ds; state.view = null; VIEWS.daily(view); window.scrollTo(0, 0); }; });
+    const c = state.counts || {};
+    const ob = view.querySelector('#seg-orders'); if (ob && c.act) { ob.textContent = c.act; ob.hidden = false; }
+    await VIEWS[sub](view.querySelector('#dailyBody'));
+  };
+  // ================================================================ FINANCE (partners): Sales · Finance
+  VIEWS.finance = async (view) => {
+    if (!isPartner()) { state.dailySub = 'sales'; state.tab = 'daily'; return VIEWS.daily(view); }
+    const sub = state.finSub === 'finance' ? 'finance' : 'sales';
+    view.innerHTML = `<div class="seg top-seg" role="tablist" aria-label="Finance">${[['sales', 'Sales'], ['finance', 'Finance']].map(([k, l]) => `<button role="tab" aria-selected="${sub === k}" data-fs="${k}" class="${sub === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div id="finBody"><div class="empty loading">Loading…</div></div>`;
+    view.querySelectorAll('[data-fs]').forEach((b) => { b.onclick = () => { state.finSub = b.dataset.fs; VIEWS.finance(view); window.scrollTo(0, 0); }; });
+    await (sub === 'sales' ? VIEWS.sales : VIEWS.financeMain)(view.querySelector('#finBody'));
+  };
 
   VIEWS.more = async (view) => {
     await updateBadges();
@@ -4232,7 +4262,7 @@
       all: ['Since start', '2020-01-01', iso(new Date(y + 1, 0, 1))],
     };
   };
-  VIEWS.finance = async (view) => {
+  VIEWS.financeMain = async (view) => {
     if (!isPartner()) { view.innerHTML = '<div class="empty">Finance is for partners.</div>'; return; }
     const per = PERIODS();
     const k = state.finPeriod && per[state.finPeriod] ? state.finPeriod : 'month';
@@ -4308,7 +4338,7 @@
       ${Object.keys(f.expenses_by_category || {}).length ? `<div class="card hbars">${(() => { const e = Object.entries(f.expenses_by_category).sort((a, b) => b[1] - a[1]); const mx = Math.max(1, ...e.map((x) => x[1]));
         return e.map(([c, v]) => `<div class="hbar"><span class="l">${esc(cat(c))}</span><span class="b"><i class="neg" style="width:${(v / mx) * 100}%"></i></span><span class="v">${esc(inr(v))}</span></div>`).join(''); })()}</div>` : '<div class="empty">No expenses in this period.</div>'}
       <div class="chipset" style="margin-top:14px">${[['books', 'Books'], ['partners', 'Partners'], ['close', 'Month close'], ['approvals', 'Approvals'], ['requests', 'Money entry']].map(([kk, l]) => `<button data-more="${kk}">${l}</button>`).join('')}</div>`;
-    view.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { state.finPeriod = b.dataset.p; VIEWS.finance(view); }; });
+    view.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { state.finPeriod = b.dataset.p; VIEWS.financeMain(view); }; });
     q(sb.rpc('fit_summary', { p_from: from, p_to: to })).then((rows) => { const el = view.querySelector('#byFit'); if (el) el.innerHTML = fitCompare(rows) || '<div class="card muted">No sales yet.</div>'; }).catch(() => { const el = view.querySelector('#byFit'); if (el) el.innerHTML = ''; });
     q(sb.rpc('product_finance', { p_from: from, p_to: to })).then((pf) => {
       const el = view.querySelector('#perTee');

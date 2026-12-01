@@ -1162,3 +1162,15 @@ header.top .ask-pill { flex: 1 1 150px; }
 header.top .top-right { flex: 0 0 auto; gap: 6px; }
 header.top .me-chip { padding-left: 10px; padding-right: 10px; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fit-pill.hoodie { background: rgba(233, 180, 90, .14); color: var(--orange); border: 1px solid rgba(233, 180, 90, .35); }
+
+/* ===== Bottom bar docked to the screen edge (1 Dec 2026): full width, solid, content ends above it ===== */
+nav.tabs { left: 0 !important; right: 0 !important; bottom: 0 !important; max-width: none !important; margin: 0 !important; transform: none;
+  border-radius: 18px 18px 0 0 !important; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)) !important;
+  background: #0B0E11 !important; border: 0 !important; border-top: 1px solid rgba(255, 255, 255, .1) !important; box-shadow: 0 -10px 30px rgba(0, 0, 0, .45) !important; }
+nav.tabs button { max-width: 120px; }
+.shell { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.fab { bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
+.app-update { bottom: calc(84px + env(safe-area-inset-bottom)); }
+.seg.top-seg { margin: 12px 0 4px; position: relative; }
+.seg.top-seg button { position: relative; }
+.seg.top-seg .badge { position: absolute; top: 2px; right: 6px; }
