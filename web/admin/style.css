@@ -1211,3 +1211,19 @@ header.top { flex-wrap: wrap; }
 header.top .ask-pill { flex: 1 1 0 !important; min-width: 0; }
 header.top .brand-full, header.top .top-right { flex: 0 0 auto !important; }
 header.top { background: rgba(6, 8, 10, .96); }
+
+/* ===== Garment manufacturing PO form · 1 Dec 2026 ===== */
+.g-prod button { padding: 12px 8px; font-weight: 700; }
+.g-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.g-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--bg-3, #16191D); border: 1px solid rgba(255, 255, 255, .1); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.g-chip input { width: 16px; height: 16px; margin: 0; accent-color: var(--lime); }
+.g-chip:has(input:checked) { border-color: var(--lime); color: var(--lime); background: rgba(199, 255, 0, .08); }
+.g-meas { overflow-x: auto; margin-top: 6px; }
+.g-meas table { border-collapse: collapse; font-size: 12px; }
+.g-meas th { padding: 4px; font-size: 11px; color: #9EA3B3; }
+.g-meas td:first-child { white-space: nowrap; padding-right: 8px; color: var(--text-2); }
+.g-meas input { width: 52px; padding: 6px 4px; text-align: center; font-size: 13px; margin: 0; }
+.card-in { border: 1px solid rgba(255, 255, 255, .08); border-radius: 14px; padding: 10px; margin-bottom: 8px; }
+.fit-choose.g-prod { grid-template-columns: repeat(3, 1fr); }
+.fit-choose.g-prod button { text-align: center; justify-content: center; }
+.fit-choose.g-prod button.on { border-color: var(--lime); color: var(--lime); background: rgba(199, 255, 0, .08); }

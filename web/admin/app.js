@@ -3474,6 +3474,7 @@
 
   // ================================================================ PURCHASE ORDERS
   const PO_TYPES = {
+    garment: { label: 'Garment manufacturing', short: 'Garments', hsn: '61091000', gst: 5, unit: 'pcs', hint: 'Hoodies, oversized or regular tees made to our full spec' },
     plain: { label: 'Plain T-shirts', short: 'Plain tees', hsn: '61091000', gst: 5, unit: 'pcs', hint: 'Blank tees by colour and size' },
     dtf: { label: 'DTF prints', short: 'DTF', hsn: '4908', gst: 18, unit: 'pcs', hint: 'Transfers by design, size and placement' },
     embroidery: { label: 'Embroidery', short: 'Embroidery', hsn: '998821', gst: 5, unit: 'pcs', hint: 'Job work on our garments' },
@@ -3600,6 +3601,7 @@
     if (state.poOpen) { const id = state.poOpen; state.poOpen = null; openPo(id, reload); }
   };
   const PO_ICON = {
+    garment: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0"/><path d="M9 14h6M9 17h4"/></svg>',
     plain: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0z"/></svg>',
     dtf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 15l3-4 2 3 2-2 2 3M9 8h.01"/></svg>',
     embroidery: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M8 12h1m2 0h1m2 0h1M12 8v1m0 2v1m0 2v1"/></svg>',
@@ -3711,6 +3713,122 @@
   }
 
   // ---------------- the PO form (a different panel for every type)
+  // ---------------- garment manufacturing PO: the spec sheet
+  const G_PRODUCTS = [['oversized', 'Oversized tee'], ['regular', 'Regular fit tee'], ['hoodie', 'Hoodie']];
+  const G_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL', '5XL', '6XL', '7XL'];
+  const G_MATERIALS = ['100% Cotton (combed, ring-spun)', '100% Cotton (carded)', 'Organic cotton', 'Cotton-Poly 60/40', 'Cotton-Lycra 95/5', 'Polyester (dri-fit)', 'Cotton fleece', 'Cotton-Poly fleece'];
+  const G_KNITS = ['Single jersey', 'French terry (loopknit)', 'Fleece, 3-thread brushed', 'Fleece, 3-thread unbrushed', 'Interlock', 'Pique', 'Waffle', 'Rib'];
+  const G_WASHES = ['Pre-shrunk (compacted)', 'Normal wash', 'Bio / enzyme wash', 'Silicon wash (soft hand)', 'Acid wash', 'Stone wash', 'Garment dyed', 'Snow wash', 'No wash'];
+  const G_STITCH = ['Regular (single needle)', '50-50', 'Double stitching (twin needle)', 'Coverstitch / flatlock'];
+  const G_PRINTS = ['Screen print · plastisol', 'Screen print · water-based', 'Discharge print', 'Puff print', 'High-density print', 'DTF transfer', 'DTG (direct to garment)', 'Sublimation',
+    'Heat transfer vinyl', 'Foil print', 'Glitter print', 'Reflective print', 'Glow in the dark', 'Embroidery', 'Chenille patch', 'Applique', 'Rubber / silicone print'];
+  const G_PLACES = ['Front centre', 'Back centre', 'Left chest', 'Right chest', 'Left sleeve', 'Right sleeve', 'Back neck', 'Bottom hem', 'Hood'];
+  const G_MEASURE = ['Fit to chest', 'Garment chest (½)', 'Length (HPS)', 'Shoulder', 'Sleeve length', 'Sleeve opening', 'Neck width', 'Bottom width'];
+  const G_MEASURE_HOOD = ['Hood height', 'Hood width', 'Cuff length', 'Bottom rib height'];
+  const G_DOCS = ['GST tax invoice', 'E-way bill', 'Packing list', 'Transport receipt (LR)', 'Quality check report'];
+  const G_DEFAULT = {
+    product: 'oversized', style: '', drop: '', material: G_MATERIALS[0], knit: 'Single jersey', gsm: '240', yarn: '', washes: ['Pre-shrunk (compacted)', 'Bio / enzyme wash'],
+    stitch: '50-50', thread_on: false, thread: '', stitch_note: '', neck: 'Round neck rib', rib: '2', side: 'Side seams', hem: 'Twin needle hem', tape: true,
+    hood: 'Double layer hood', draw: 'Flat drawstring', eyelet: 'Metal eyelets', pocket: 'Kangaroo pocket', cuff: 'Rib cuffs and hem',
+    unit: 'inch', tol: '0.5', measure: {}, prints: [], plus_extra: '',
+    wash_label: true, wash_label_pos: 'Left side seam, 10 cm from the bottom', neck_label: 'Woven neck label', back_logo: 'None', back_logo_size: '', size_tag: true,
+    hang_tag: true, barcode: true, label_note: '', fold: 'Standard fold with tissue', polybag: 'Individual polybag with suffocation warning', per_carton: '50',
+    carton_mark: 'SINDIICAT · PO no · colour · size · pieces · carton x of y', pack_note: '',
+    sample: true, sample_type: 'Fit sample, then pre-production sample', sample_qty: '2', sample_by: '', no_cut: true,
+    aql: '2.5', shrink: '5', extra: '2', penalty: '1',
+    transport: 'Vendor delivers to our address', transporter: '', freight_by: 'Vendor', partial: 'Not allowed', gst_bill: true, docs: ['GST tax invoice', 'E-way bill', 'Packing list', 'Transport receipt (LR)'],
+    dispatch_note: '',
+  };
+  const gHsn = (prod) => (prod === 'hoodie' ? '61102000' : '61091000');
+  const gProdLabel = (prod) => (G_PRODUCTS.find(([k]) => k === prod) || G_PRODUCTS[0])[1];
+  const selectHtml = (id, opts, val) => `<select id="${id}">${opts.map((o) => `<option ${String(val) === String(o) ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  function garmentSpecHtml(g) {
+    const hood = g.product === 'hoodie';
+    const chk = (k, label) => `<label class="po-check"><input type="checkbox" id="g_${k}" ${g[k] ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+    const multi = (attr, opts, picked) => `<div class="g-chips">${opts.map((o) => `<label class="g-chip"><input type="checkbox" ${attr}="${esc(o)}" ${(picked || []).includes(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>`;
+    return `
+      <h2>What we are making</h2><div class="card">
+        <label>Product</label><div class="fit-choose g-prod">${G_PRODUCTS.map(([k, l]) => `<button type="button" data-gprod="${k}" class="${g.product === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+        <div class="row2"><label>Style / article name<input id="g_style" value="${esc(g.style)}" placeholder="e.g. Night Hoodie"></label><label>Drop / collection<input id="g_drop" value="${esc(g.drop)}" placeholder="optional"></label></div>
+      </div>
+      <h2>Fabric</h2><div class="card">
+        <label>Material<input id="g_material" list="gMats" value="${esc(g.material)}"><datalist id="gMats">${G_MATERIALS.map((o) => `<option value="${esc(o)}">`).join('')}</datalist></label>
+        <div class="row2"><label>Knit${selectHtml('g_knit', G_KNITS, g.knit)}</label><label>GSM<input id="g_gsm" type="number" inputmode="numeric" value="${esc(g.gsm)}"></label></div>
+        <label>Yarn count (optional)<input id="g_yarn" value="${esc(g.yarn)}" placeholder="e.g. 24s combed"></label>
+        <label>Washes required</label>${multi('data-gwash', G_WASHES, g.washes)}
+        <div class="row2"><label>Max shrinkage after wash (%)<input id="g_shrink" type="number" inputmode="decimal" value="${esc(g.shrink)}"></label><label>Colour must not bleed<select disabled><option>Yes, always</option></select></label></div>
+      </div>
+      <h2>Stitching and construction</h2><div class="card">
+        <label>Stitching style${selectHtml('g_stitch', G_STITCH, g.stitch)}</label>
+        ${chk('thread_on', 'Stitch with a special colour thread')}
+        <label>Thread colour<input id="g_thread" value="${esc(g.thread)}" placeholder="e.g. Neon lime on all visible seams"></label>
+        <div class="row2"><label>Neck${selectHtml('g_neck', ['Round neck rib', 'Crew neck rib with lycra', 'Mock neck', 'Hood (no neck rib)'], g.neck)}</label><label>Neck rib width (cm)<input id="g_rib" value="${esc(g.rib)}"></label></div>
+        <div class="row2"><label>Body${selectHtml('g_side', ['Side seams', 'Tubular (no side seams)'], g.side)}</label><label>Sleeve and bottom hem${selectHtml('g_hem', ['Twin needle hem', 'Single needle hem', 'Raw edge', 'Rib cuff'], g.hem)}</label></div>
+        ${chk('tape', 'Shoulder-to-shoulder taping')}
+        ${hood ? `<div class="row2"><label>Hood${selectHtml('g_hood', ['Double layer hood', 'Single layer hood'], g.hood)}</label><label>Drawstring${selectHtml('g_draw', ['Flat drawstring', 'Round drawstring', 'No drawstring'], g.draw)}</label></div>
+        <div class="row2"><label>Eyelets${selectHtml('g_eyelet', ['Metal eyelets', 'Stitched eyelets', 'No eyelets'], g.eyelet)}</label><label>Pocket${selectHtml('g_pocket', ['Kangaroo pocket', 'Zip pocket', 'No pocket'], g.pocket)}</label></div>
+        <label>Cuffs and hem${selectHtml('g_cuff', ['Rib cuffs and hem', 'Open hem'], g.cuff)}</label>` : ''}
+        <label>Stitching instructions<textarea id="g_stitch_note" rows="2" placeholder="Anything special: seam allowance, bartacks, overlock colour…">${esc(g.stitch_note)}</textarea></label>
+      </div>
+      <h2>Measurements by size</h2><div class="card">
+        <div class="row2"><label>Unit${selectHtml('g_unit', ['inch', 'cm'], g.unit)}</label><label>Tolerance (±)<input id="g_tol" value="${esc(g.tol)}"></label></div>
+        <div class="table-wrap g-meas"><table><thead><tr><th>Measure</th>${G_SIZES.map((z) => `<th>${z}</th>`).join('')}</tr></thead><tbody>
+          ${[...G_MEASURE, ...(hood ? G_MEASURE_HOOD : [])].map((pt) => `<tr><td>${esc(pt)}</td>${G_SIZES.map((z) => `<td><input data-meas="${esc(pt)}|${z}" inputmode="decimal" value="${esc(((g.measure || {})[z] || {})[pt] ?? '')}"></td>`).join('')}</tr>`).join('')}
+        </tbody></table></div>
+        <div class="hint">Fill only the sizes you order. HPS = from the highest point of the shoulder.</div>
+      </div>
+      <h2>Printing</h2><div class="card"><div id="gPrints"></div><button class="btn small outline" type="button" id="gPrintAdd">+ Add a print</button></div>`;
+  }
+  function garmentSpec2Html(g) {
+    const chk = (k, label) => `<label class="po-check"><input type="checkbox" id="g_${k}" ${g[k] ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+    return `
+      <h2>Labels and tags</h2><div class="card">
+        ${chk('wash_label', 'Wash care label')}<label>Wash care label position<input id="g_wash_label_pos" value="${esc(g.wash_label_pos)}"></label>
+        <div class="row2"><label>Neck / brand label${selectHtml('g_neck_label', ['Woven neck label', 'Printed (tagless) neck label', 'No neck label'], g.neck_label)}</label>
+          <label>Back brand logo${selectHtml('g_back_logo', ['None', 'Printed', 'Embroidered', 'Woven patch', 'Rubber patch'], g.back_logo)}</label></div>
+        <label>Back logo size and spot<input id="g_back_logo_size" value="${esc(g.back_logo_size)}" placeholder="e.g. 2 in wide, 3 in below the collar"></label>
+        ${chk('size_tag', 'Size tag next to the wash care label')}${chk('hang_tag', 'Hang tag')}${chk('barcode', 'Barcode / QR sticker on the polybag')}
+        <label>Label instructions<textarea id="g_label_note" rows="2">${esc(g.label_note)}</textarea></label>
+      </div>
+      <h2>Packing</h2><div class="card">
+        <div class="row2"><label>Folding${selectHtml('g_fold', ['Standard fold with tissue', 'Standard fold', 'Roll fold', 'Flat, no fold'], g.fold)}</label>
+          <label>Pieces per carton<input id="g_per_carton" type="number" inputmode="numeric" value="${esc(g.per_carton)}"></label></div>
+        <label>Polybag${selectHtml('g_polybag', ['Individual polybag with suffocation warning', 'Individual polybag', 'No polybag'], g.polybag)}</label>
+        <label>Carton marking<input id="g_carton_mark" value="${esc(g.carton_mark)}"></label>
+        <label>Packaging terms<textarea id="g_pack_note" rows="2">${esc(g.pack_note)}</textarea></label>
+      </div>
+      <h2>Sample and quality</h2><div class="card">
+        ${chk('sample', 'Sample required before bulk production')}
+        <div class="row2"><label>Sample type${selectHtml('g_sample_type', ['Fit sample, then pre-production sample', 'Pre-production sample only', 'Fit sample only'], g.sample_type)}</label>
+          <label>Sample pieces<input id="g_sample_qty" type="number" inputmode="numeric" value="${esc(g.sample_qty)}"></label></div>
+        <label>Sample needed by<input id="g_sample_by" type="date" value="${esc(g.sample_by)}"></label>
+        ${chk('no_cut', 'No bulk cutting before our written sample approval')}
+        <div class="row2"><label>Inspection level (AQL)${selectHtml('g_aql', ['1.5', '2.5', '4.0'], g.aql)}</label><label>Extra pieces for rejects (%)<input id="g_extra" type="number" inputmode="decimal" value="${esc(g.extra)}"></label></div>
+        <label>Late delivery penalty (% of PO value per week)<input id="g_penalty" type="number" inputmode="decimal" value="${esc(g.penalty)}"></label>
+      </div>
+      <h2>Transport and dispatch</h2><div class="card">
+        <div class="row2"><label>Transport${selectHtml('g_transport', ['Vendor delivers to our address', 'We pick up from the factory', 'By transport company (LR)', 'By courier'], g.transport)}</label>
+          <label>Transporter name<input id="g_transporter" value="${esc(g.transporter)}" placeholder="optional"></label></div>
+        <div class="row2"><label>Freight paid by${selectHtml('g_freight_by', ['Vendor', 'SINDIICAT'], g.freight_by)}</label><label>Part deliveries${selectHtml('g_partial', ['Not allowed', 'Allowed'], g.partial)}</label></div>
+        ${chk('gst_bill', 'GST bill required')}
+        <label>Documents with the goods</label><div class="g-chips">${G_DOCS.map((o) => `<label class="g-chip"><input type="checkbox" data-gdoc="${esc(o)}" ${(g.docs || []).includes(o) ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}</div>
+        <label>Dispatch terms<textarea id="g_dispatch_note" rows="2" placeholder="e.g. dispatch only after our QC visit; call 1 day before">${esc(g.dispatch_note)}</textarea></label>
+      </div>`;
+  }
+  function readGarment(body, g) {
+    const v = (k) => { const el = body.querySelector(`#g_${k}`); return el ? (el.type === 'checkbox' ? el.checked : el.value) : g[k]; };
+    const out = { ...g };
+    Object.keys(G_DEFAULT).forEach((k) => { if (!['product', 'washes', 'docs', 'measure', 'prints'].includes(k)) out[k] = v(k); });
+    out.washes = [...body.querySelectorAll('[data-gwash]')].filter((c) => c.checked).map((c) => c.dataset.gwash);
+    out.docs = [...body.querySelectorAll('[data-gdoc]')].filter((c) => c.checked).map((c) => c.dataset.gdoc);
+    const meas = {};
+    body.querySelectorAll('[data-meas]').forEach((inp) => { if (inp.value.trim()) { const [pt, z] = inp.dataset.meas.split('|'); (meas[z] = meas[z] || {})[pt] = inp.value.trim(); } });
+    out.measure = meas;
+    out.prints = [...body.querySelectorAll('.g-print')].map((el) => ({ type: el.querySelector('[data-p="type"]').value, place: el.querySelector('[data-p="place"]').value,
+      size: el.querySelector('[data-p="size"]').value, colours: el.querySelector('[data-p="colours"]').value, art: el.querySelector('[data-p="art"]').value }));
+    return out;
+  }
+
   async function poForm(type, existing, refs, done) {
     refs = refs || await poLoadRefs();
     await loadStock().catch(() => {});
@@ -3721,17 +3839,19 @@
     // rows hold what the person types; lines are built from them at save time
     let rows = [];
     let spec = { fabric: '100% Cotton', gsm: '240', fit: 'Oversized', neck: 'Round neck', sleeve: 'Half sleeve' };
+    const grid = type === 'plain' || type === 'garment';
+    let gtech = Object.assign({}, G_DEFAULT, (existing && existing.tech) || {});
     if (existing && existing.items) {
       const its = existing.items;
-      if (type === 'plain') {
+      if (grid) {
         spec = Object.assign(spec, (its[0] && its[0].specs) || {});
         const by = {};
-        its.forEach((i) => { const k = `${i.colour}|${i.rate}`; (by[k] = by[k] || { colour: i.colour, hex: i.colour_hex || '#000000', rate: i.rate, gst_rate: i.gst_rate, disc_pct: i.disc_pct, hsn: i.hsn, sizes: {} }).sizes[i.size] = i.qty; });
+        its.forEach((i) => { const k = `${i.colour}|${(i.specs && i.specs.base_rate) || i.rate}`; (by[k] = by[k] || { colour: i.colour, hex: i.colour_hex || '#000000', pantone: (i.specs && i.specs.pantone) || '', rate: (i.specs && i.specs.base_rate) || i.rate, gst_rate: i.gst_rate, disc_pct: i.disc_pct, hsn: i.hsn, sizes: {} }).sizes[i.size] = i.qty; });
         rows = Object.values(by);
       } else rows = its.map((i) => Object.assign({}, i.specs || {}, { description: i.description, hsn: i.hsn, unit: i.unit, qty: i.qty, rate: i.rate, gst_rate: i.gst_rate, disc_pct: i.disc_pct, product_id: i.product_id }));
     }
-    if (!rows.length) rows = [type === 'plain' ? { colour: 'Black', hex: '#000000', rate: '', sizes: {} } : { qty: '', rate: '' }];
-    const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+    if (!rows.length) rows = [grid ? { colour: 'Black', hex: '#0b0b0b', rate: '', sizes: {} } : { qty: '', rate: '' }];
+    const SIZES = type === 'garment' ? G_SIZES : ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
     const vendorsOf = refs.vendors.filter((v) => v.active);
     const sorted = [...vendorsOf.filter((v) => v.category === type), ...vendorsOf.filter((v) => v.category !== type)];
     const defTerms = refs.terms.filter((t) => t.active && (t.po_type === 'all' || t.po_type === type));
@@ -3740,16 +3860,17 @@
 
     const rowHtml = (r, i) => {
       const common = `<div class="po-line-tax">
-          <label>HSN / SAC<input data-f="hsn" value="${esc(r.hsn ?? T.hsn)}"></label>
+          <label>HSN / SAC<input data-f="hsn" value="${esc(r.hsn ?? (type === 'garment' ? gHsn(gtech.product) : T.hsn))}"></label>
           <label>GST %<select data-f="gst_rate">${GST_RATES.map((g) => `<option ${Number(r.gst_rate ?? T.gst) === g ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
           <label>Disc %<input data-f="disc_pct" type="number" inputmode="decimal" min="0" max="100" value="${esc(r.disc_pct ?? 0)}"></label>
         </div>`;
       const del = rows.length > 1 ? `<button class="linkish" data-del="${i}" style="color:var(--pink)">Remove</button>` : '';
-      if (type === 'plain') {
+      if (grid) {
         return `<div class="card po-row" data-i="${i}">
           <div class="row"><b>Colour ${i + 1}</b>${del}</div>
-          <div class="row2"><label>Colour<input data-f="colour" value="${esc(r.colour || '')}" placeholder="Black"></label>
+          <div class="row2"><label>Colour<input data-f="colour" list="gCols" value="${esc(r.colour || '')}" placeholder="Black"></label>
             <label>Shade<input data-f="hex" type="color" value="${esc(r.hex || '#000000')}"></label></div>
+          ${type === 'garment' ? `<label>Pantone / colour code (optional)<input data-f="pantone" value="${esc(r.pantone || '')}" placeholder="e.g. 19-4007 TCX"></label>` : ''}
           <label>Pieces per size</label>
           <div class="po-sizes">${SIZES.map((z) => `<label>${z}<input data-size="${z}" type="number" inputmode="numeric" min="0" value="${esc((r.sizes || {})[z] || '')}" placeholder="0"></label>`).join('')}</div>
           <label>Rate per piece (₹, before GST)<input data-f="rate" type="number" inputmode="decimal" min="0" value="${esc(r.rate ?? '')}"></label>
@@ -3811,6 +3932,9 @@
       <div class="row2"><div><label for="poDel">Delivery by</label><input id="poDel" type="date" value="${esc(ex.delivery_date || '')}"></div>
         <div><label for="poQuote">Vendor quotation ref</label><input id="poQuote" value="${esc(ex.quotation_ref || '')}" placeholder="optional"></div></div>
       <label for="poShip">Deliver to</label><textarea id="poShip" rows="2">${esc(ex.ship_to || state.settings.po_ship_to || state.settings.business_address || '')}</textarea>
+      ${type === 'garment' ? `<datalist id="gCols">${Object.keys(VISIT_COLOURS).map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+        <label for="poBill">Bill us at</label><textarea id="poBill" rows="2">${esc(ex.bill_to || state.settings.business_address || '')}</textarea>
+        <div id="gSpec">${garmentSpecHtml(gtech)}</div>` : ''}
       ${type === 'plain' ? `<h2>Fabric and fit</h2><div class="card">
         <div class="row2"><label>Fabric<select id="sFab">${['100% Cotton', 'Cotton-Poly 60/40', 'Polyester', 'French terry', 'Heavyweight cotton'].map((o) => `<option ${spec.fabric === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
           <label>GSM<input id="sGsm" type="number" inputmode="numeric" value="${esc(spec.gsm)}"></label></div>
@@ -3819,33 +3943,47 @@
         <label>Sleeve<select id="sSleeve">${['Half sleeve', 'Full sleeve', 'Sleeveless'].map((o) => `<option ${spec.sleeve === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
         <div class="hint">Regular Fit lands in Regular plain stock and Hoodie in Hoodie plain stock when received; every other fit lands in Oversized.</div>
         <div class="hint">Garments up to ₹${esc(gstHigh)} a piece carry ${esc(state.settings.gst_rate_low ?? 5)}% GST; above that ${esc(state.settings.gst_rate_high ?? 18)}%. The GST % fills in from the rate.</div></div>` : ''}
-      <h2>${type === 'plain' ? 'Colours and sizes' : 'Items'}</h2>
+      <h2>${grid ? 'Colours and sizes' : 'Items'}</h2>
+      ${type === 'garment' ? '<p class="hint">Pick from 40 market colours or type your own. Rate is per piece before GST; GST follows the rate.</p>' : ''}
       <div id="poRows"></div>
-      <button class="btn block outline" id="poAdd" type="button" style="margin-top:0">+ Add ${type === 'plain' ? 'another colour' : type === 'other' ? 'another item' : 'another design'}</button>
+      ${type === 'garment' ? `<label for="gPlus">Extra per piece for 3XL and bigger (₹, optional)</label><input id="gPlus" type="number" inputmode="decimal" min="0" value="${esc(gtech.plus_extra || '')}">` : ''}
+      <button class="btn block outline" id="poAdd" type="button" style="margin-top:0">+ Add ${grid ? 'another colour' : type === 'other' ? 'another item' : 'another design'}</button>
       <div class="row2"><div><label for="poFr">Freight / courier (₹)</label><input id="poFr" type="number" inputmode="decimal" min="0" value="${esc(ex.freight || 0)}"></div>
         <div><label for="poAdv">Advance %</label><input id="poAdv" type="number" inputmode="decimal" min="0" max="100" value="${esc(ex.advance_pct || 0)}"></div></div>
       <label for="poPay">Payment terms</label><input id="poPay" list="poPays" value="${esc(ex.payment_terms || '')}" placeholder="Choose or type"><datalist id="poPays">${PAY_TERMS.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
       <div class="card po-total" id="poTot"></div>
+      ${type === 'garment' ? `<div id="gSpec2">${garmentSpec2Html(gtech)}</div>` : ''}
       <h2>Terms and conditions</h2>
       <div class="card po-terms">${defTerms.map((t) => `<label class="po-check"><input type="checkbox" data-term="${esc(t.body)}" ${picked.has(t.body) ? 'checked' : ''}><span>${esc(t.body)}${t.po_type !== 'all' ? ` <em>${esc(PO_TYPES[t.po_type].short)}</em>` : ''}</span></label>`).join('')}
         <label for="poCustom" style="margin-top:12px">Extra terms for this PO only (one per line)</label><textarea id="poCustom" rows="2">${esc(custom.join('\n'))}</textarea>
         <div class="actions" style="margin-top:8px"><button class="btn small ghost" type="button" id="tAll">Tick all</button><button class="btn small ghost" type="button" id="tNone">Untick all</button></div></div>
       <label for="poNotes">Note to vendor</label><textarea id="poNotes" rows="2" placeholder="Anything else the vendor should know">${esc(ex.notes || '')}</textarea>
       <div class="actions"><button class="btn outline" id="poDraft">Save draft</button><button class="btn" id="poSend">Save and send for approval</button></div>
-      <p class="hint">${isPartner() ? 'The other 3 partners approve it.' : 'All 4 partners approve it.'} Nobody can change it after approval. Make a copy instead.</p>`);
+      <p class="hint">${type === 'garment' ? 'This PO is valid only after all 4 partners have signed (approved) it. Until then the PDF says DRAFT – NOT VALID. ' : ''}${isPartner() ? 'The other 3 partners approve it.' : 'All 4 partners approve it.'} Nobody can change it after approval. Make a copy instead.</p>`);
 
     const box = body.querySelector('#poRows');
     const read = () => {
       box.querySelectorAll('.po-row').forEach((el) => {
         const r = rows[Number(el.dataset.i)];
         el.querySelectorAll('[data-f]').forEach((inp) => { r[inp.dataset.f] = inp.value; });
-        if (type === 'plain') { r.sizes = {}; el.querySelectorAll('[data-size]').forEach((inp) => { if (Number(inp.value) > 0) r.sizes[inp.dataset.size] = Number(inp.value); }); }
+        if (grid) { r.sizes = {}; el.querySelectorAll('[data-size]').forEach((inp) => { if (Number(inp.value) > 0) r.sizes[inp.dataset.size] = Number(inp.value); }); }
       });
     };
     const lines = () => {
       read();
       const out = [];
-      if (type === 'plain') {
+      if (type === 'garment') {
+        gtech = readGarment(body, gtech);
+        gtech.plus_extra = body.querySelector('#gPlus').value;
+        const plus = Number(gtech.plus_extra) || 0;
+        const big = new Set(['3XL', '4XL', '5XL', '6XL', '7XL']);
+        rows.forEach((r) => SIZES.forEach((z) => {
+          const qy = (r.sizes || {})[z];
+          if (qy > 0) out.push({ description: `${gProdLabel(gtech.product)}${gtech.style ? ` "${gtech.style}"` : ''} · ${gtech.gsm} GSM ${gtech.material} · ${r.colour || 'Colour'}${r.pantone ? ` (${r.pantone})` : ''} · ${z}`,
+            specs: { fit: gtech.product, pantone: r.pantone || null, base_rate: Number(r.rate) || 0 }, hsn: r.hsn || gHsn(gtech.product), unit: 'pcs', qty: qy,
+            rate: (Number(r.rate) || 0) + (big.has(z) ? plus : 0), gst_rate: r.gst_rate, disc_pct: r.disc_pct, colour: r.colour, colour_hex: r.hex, size: z });
+        }));
+      } else if (type === 'plain') {
         const fab = body.querySelector('#sFab').value; const gsm = body.querySelector('#sGsm').value; const fit = body.querySelector('#sFit').value;
         const neck = body.querySelector('#sNeck').value; const sleeve = body.querySelector('#sSleeve').value;
         const sp = { fabric: fab, gsm, fit, neck, sleeve };
@@ -3888,7 +4026,10 @@
       box.querySelectorAll('input, select').forEach((el) => { el.addEventListener('input', totals); el.addEventListener('change', totals); });
       box.querySelectorAll('[data-del]').forEach((b) => { b.onclick = () => { read(); rows.splice(Number(b.dataset.del), 1); draw(); }; });
       // garments: GST % follows the rate (low slab up to the threshold)
-      if (type === 'plain') box.querySelectorAll('.po-row [data-f="rate"]').forEach((inp) => {
+      if (grid) box.querySelectorAll('.po-row [data-f="colour"]').forEach((inp) => {
+        inp.addEventListener('change', () => { const hx = VISIT_COLOURS[inp.value.trim()]; if (hx) inp.closest('.po-row').querySelector('[data-f="hex"]').value = hx; });
+      });
+      if (grid) box.querySelectorAll('.po-row [data-f="rate"]').forEach((inp) => {
         inp.addEventListener('change', () => { const g = inp.closest('.po-row').querySelector('[data-f="gst_rate"]'); if (Number(inp.value) > 0) g.value = String(Number(inp.value) > gstHigh ? (state.settings.gst_rate_high ?? 18) : (state.settings.gst_rate_low ?? 5)); totals(); });
       });
       if (type === 'dtf') box.querySelectorAll('[data-f="product_id"]').forEach((sel) => {
@@ -3897,7 +4038,34 @@
       totals();
     };
     draw();
-    body.querySelector('#poAdd').onclick = () => { read(); const last = rows[rows.length - 1] || {}; rows.push(type === 'plain' ? { colour: '', hex: '#ffffff', rate: last.rate, gst_rate: last.gst_rate, sizes: {} } : { qty: '', rate: '', gst_rate: last.gst_rate, hsn: last.hsn }); draw(); };
+    if (type === 'garment') {
+      const printRow = (pr, i) => `<div class="g-print card-in"><div class="row"><b>Print ${i + 1}</b><button type="button" class="linkish" data-pdel="${i}" style="color:var(--pink)">Remove</button></div>
+        <div class="row2"><label>Type<select data-p="type">${G_PRINTS.map((o) => `<option ${pr.type === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>
+          <label>Placement<select data-p="place">${G_PLACES.map((o) => `<option ${pr.place === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label></div>
+        <div class="row2"><label>Size (in)<input data-p="size" value="${esc(pr.size || '')}" placeholder="10 × 12"></label><label>Colours<input data-p="colours" value="${esc(pr.colours || '')}" placeholder="2: white, lime"></label></div>
+        <label>Artwork file / reference<input data-p="art" value="${esc(pr.art || '')}" placeholder="e.g. NightHoodie_back_v3.pdf"></label></div>`;
+      const drawPrints = () => {
+        const pbox = body.querySelector('#gPrints'); // the spec block is redrawn when the product changes
+        pbox.innerHTML = gtech.prints.length ? gtech.prints.map(printRow).join('') : '<p class="hint">No printing: plain garments. Add a print if the vendor prints for us.</p>';
+        pbox.querySelectorAll('[data-pdel]').forEach((b) => { b.onclick = () => { gtech = readGarment(body, gtech); gtech.prints.splice(Number(b.dataset.pdel), 1); drawPrints(); }; });
+      };
+      drawPrints();
+      body.querySelector('#gPrintAdd').onclick = () => { gtech = readGarment(body, gtech); gtech.prints.push({ type: G_PRINTS[0], place: 'Front centre' }); drawPrints(); };
+      const wireProd = () => body.querySelectorAll('[data-gprod]').forEach((b) => {
+        b.onclick = () => {
+          gtech = readGarment(body, gtech); gtech.product = b.dataset.gprod;
+          if (gtech.product === 'hoodie') { if (Number(gtech.gsm) < 280) gtech.gsm = '320'; gtech.knit = 'Fleece, 3-thread brushed'; gtech.material = 'Cotton fleece'; gtech.neck = 'Hood (no neck rib)'; gtech.hem = 'Rib cuff'; }
+          else if (gtech.product === 'regular' && Number(gtech.gsm) > 220) gtech.gsm = '180';
+          body.querySelector('#gSpec').innerHTML = garmentSpecHtml(gtech); drawPrints(); wireProd();
+          body.querySelector('#gPrintAdd').onclick = () => { gtech = readGarment(body, gtech); gtech.prints.push({ type: G_PRINTS[0], place: 'Front centre' }); drawPrints(); };
+          box.querySelectorAll('[data-f="hsn"]').forEach((h) => { h.value = gHsn(gtech.product); });
+          totals();
+        };
+      });
+      wireProd();
+      const gp = body.querySelector('#gPlus'); if (gp) gp.addEventListener('input', totals);
+    }
+    body.querySelector('#poAdd').onclick = () => { read(); const last = rows[rows.length - 1] || {}; rows.push(grid ? { colour: '', hex: '#ffffff', rate: last.rate, gst_rate: last.gst_rate, sizes: {} } : { qty: '', rate: '', gst_rate: last.gst_rate, hsn: last.hsn }); draw(); };
     ['#poVendor', '#poFr', '#sFab', '#sGsm', '#sFit', '#sNeck', '#sSleeve'].forEach((s) => { const el = body.querySelector(s); if (el) { el.addEventListener('change', totals); el.addEventListener('input', totals); } });
     body.querySelector('#tAll').onclick = () => body.querySelectorAll('[data-term]').forEach((c) => { c.checked = true; });
     body.querySelector('#tNone').onclick = () => body.querySelectorAll('[data-term]').forEach((c) => { c.checked = false; });
@@ -3910,6 +4078,7 @@
       delivery_date: body.querySelector('#poDel').value || null, quotation_ref: body.querySelector('#poQuote').value, ship_to: body.querySelector('#poShip').value,
       freight: Number(body.querySelector('#poFr').value) || 0, advance_pct: Number(body.querySelector('#poAdv').value) || 0, payment_terms: body.querySelector('#poPay').value,
       notes: body.querySelector('#poNotes').value, copied_from: ex.copied_from || null,
+      ...(type === 'garment' ? { tech: (gtech = readGarment(body, gtech), Object.assign(gtech, { plus_extra: body.querySelector('#gPlus').value })), bill_to: body.querySelector('#poBill').value } : {}),
       terms: [...[...body.querySelectorAll('[data-term]')].filter((c) => c.checked).map((c) => c.dataset.term), ...body.querySelector('#poCustom').value.split('\n').map((s) => s.trim()).filter(Boolean)],
     });
     if (ex._rows) { rows = ex._rows; draw(); }
@@ -3919,7 +4088,7 @@
         const p = collect();
         p.items = lines().map((l) => ({ ...l, gst_rate: Number(l.gst_rate ?? T.gst), disc_pct: Number(l.disc_pct) || 0, qty: Number(l.qty), rate: Number(l.rate) }));
         if (!p.vendor_id) throw new Error('Choose the vendor.');
-        if (!p.items.length) throw new Error(type === 'plain' ? 'Enter pieces for at least one size.' : 'Add at least one item.');
+        if (!p.items.length) throw new Error(grid ? 'Enter pieces for at least one size.' : 'Add at least one item.');
         const r = await q(sb.rpc('save_po', { p }));
         let st = 'draft';
         if (send) st = await q(sb.rpc('submit_po', { p_id: r.id }));
@@ -3939,7 +4108,10 @@
     const v = po.vendor || {};
     const items = po.items || [];
     const mode = po.tax_mode;
-    const stamp = { draft: 'DRAFT', pending: 'AWAITING APPROVAL', rejected: 'REJECTED', cancelled: 'CANCELLED' }[po.status];
+    const garment = po.po_type === 'garment';
+    const stamp = garment
+      ? { draft: 'DRAFT – NOT VALID', pending: 'NOT VALID – AWAITING 4 SIGNATURES', rejected: 'REJECTED', cancelled: 'CANCELLED' }[po.status]
+      : { draft: 'DRAFT', pending: 'AWAITING APPROVAL', rejected: 'REJECTED', cancelled: 'CANCELLED' }[po.status];
     const approvers = (po.votes || []).filter((x) => x.decision === 'approve');
     const hsn = {};
     items.forEach((i) => { const k = `${i.hsn || '—'}|${i.gst_rate}`; const h = hsn[k] || (hsn[k] = { hsn: i.hsn || '—', rate: Number(i.gst_rate), taxable: 0, tax: 0 }); h.taxable += Number(i.taxable); h.tax += Number(i.tax); });
@@ -3962,7 +4134,8 @@
         <div><h3>Vendor</h3><b>${esc(v.name)}</b> <em>${esc(v.code)}</em><br>${[v.address, v.city, v.pincode].filter(Boolean).map(esc).join(', ')}${v.address || v.city || v.pincode ? '<br>' : ''}
           ${v.gstin ? `GSTIN <b>${esc(v.gstin)}</b><br>` : 'Unregistered (no GSTIN)<br>'}State ${esc(v.state || stateName(v.state_code))} (${esc(v.state_code)})${v.pan ? ` · PAN ${esc(v.pan)}` : ''}<br>
           ${esc(v.contact_person || '')} ${esc(v.phone || '')} ${esc(v.email || '')}</div>
-        <div><h3>Deliver to</h3><b>${esc(b.name)}</b><br>${esc(po.ship_to || b.address || '')}<br>Place of supply: ${esc(stateName(myStateCode()))} (${esc(myStateCode())})</div>
+        <div><h3>Deliver to</h3><b>${esc(b.name)}</b><br>${esc(po.ship_to || b.address || '')}<br>Place of supply: ${esc(stateName(myStateCode()))} (${esc(myStateCode())})
+          ${garment && po.bill_to ? `<h3 style="margin-top:2.5mm">Bill to</h3>${esc(po.bill_to)}${b.gstin ? `<br>GSTIN ${esc(b.gstin)}` : ''}` : ''}</div>
       </div>
       <table class="zpo-items"><thead><tr><th>#</th><th>Description</th><th>HSN/SAC</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Disc</th><th class="r">Taxable</th><th class="r">GST</th><th class="r">Amount</th></tr></thead>
         <tbody>${items.map((i) => `<tr><td>${i.line_no}</td><td>${esc(i.description)}</td><td>${esc(i.hsn || '')}</td><td class="r">${Number(i.qty)} ${esc(i.unit)}</td><td class="r">${m(i.rate)}</td>
@@ -3985,13 +4158,77 @@
       <div class="zpo-pay"><div><span>Payment terms</span><b>${esc(po.payment_terms || 'As agreed')}</b></div>${Number(po.advance_pct) ? `<div><span>Advance</span><b>${Number(po.advance_pct)}% · ₹ ${m(po.grand_total * po.advance_pct / 100)}</b></div>` : ''}
         ${v.bank_account || v.upi ? `<div><span>Pay to</span><b>${esc(v.bank_name || '')} ${esc(v.bank_account || '')} ${esc(v.ifsc || '')}${v.upi ? ` · UPI ${esc(v.upi)}` : ''}</b></div>` : ''}</div>
       ${po.notes ? `<div class="zpo-note"><b>Note:</b> ${esc(po.notes)}</div>` : ''}
+      ${garment ? garmentSheetPaper(po) : ''}
       <div class="zpo-terms"><h3>Terms and conditions</h3><ol>${(po.terms || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ol></div>
-      <div class="zpo-sign">
+      ${garment ? garmentSignPaper(po, d) : ''}
+      <div class="zpo-sign"${garment ? ' style="display:none"' : ''}>
         <div><span>Prepared by</span><b>${esc(po.created_by_name)}</b><small>${d(po.created_at)}</small></div>
         <div class="zpo-appr"><span>Approved by</span><b>${approvers.length ? approvers.map((x) => esc(x.name)).join(', ') : '—'}</b><small>${po.approved_at ? d(po.approved_at) : ''}</small></div>
         <div><span>Vendor acceptance</span><b>&nbsp;</b><small>Sign, stamp and date</small></div>
       </div>
       <footer class="zpo-foot">This is a computer-generated purchase order from the SINDIICAT team app. Please quote ${esc(po.po_no)} on your invoice.</footer>
+    </div>`;
+  }
+  // A4 spec sheet for a garment PO: everything the factory needs, in one place
+  function garmentSheetPaper(po) {
+    const g = Object.assign({}, G_DEFAULT, po.tech || {});
+    const yes = (x) => (x ? 'Yes' : 'No');
+    const row = (k, v) => (v === '' || v == null ? '' : `<tr><th>${esc(k)}</th><td>${esc(String(v))}</td></tr>`);
+    const block = (title, rows) => `<div class="zg-block"><h3>${esc(title)}</h3><table class="zg-kv"><tbody>${rows.join('')}</tbody></table></div>`;
+    const items = po.items || [];
+    const sizes = G_SIZES.filter((z) => items.some((i) => i.size === z));
+    const colours = [...new Map(items.map((i) => [i.colour, i])).values()];
+    const hood = g.product === 'hoodie';
+    const mpts = [...G_MEASURE, ...(hood ? G_MEASURE_HOOD : [])].filter((pt) => sizes.some((z) => ((g.measure || {})[z] || {})[pt]));
+    const msizes = G_SIZES.filter((z) => Object.keys((g.measure || {})[z] || {}).length);
+    const total = items.reduce((t, i) => t + Number(i.qty), 0);
+    return `<div class="zpo-g">
+      <h2 class="zg-title">Spec sheet · ${esc(gProdLabel(g.product))}${g.style ? ` · ${esc(g.style)}` : ''}${g.drop ? ` · ${esc(g.drop)}` : ''}</h2>
+      <div class="zg-block"><h3>Quantity by colour and size</h3><table class="zg-grid"><thead><tr><th>Colour</th>${sizes.map((z) => `<th>${z}</th>`).join('')}<th>Total</th></tr></thead><tbody>
+        ${colours.map((c) => { const per = sizes.map((z) => items.filter((i) => i.colour === c.colour && i.size === z).reduce((t, i) => t + Number(i.qty), 0));
+          return `<tr><td><i class="zg-sw" style="background:${esc(c.colour_hex || '#ccc')}"></i>${esc(c.colour || '')}${c.specs && c.specs.pantone ? ` <small>${esc(c.specs.pantone)}</small>` : ''}</td>${per.map((n) => `<td>${n || '—'}</td>`).join('')}<td><b>${per.reduce((a, b2) => a + b2, 0)}</b></td></tr>`; }).join('')}
+        <tr class="zg-tot"><td>Total</td>${sizes.map((z) => `<td>${items.filter((i) => i.size === z).reduce((t, i) => t + Number(i.qty), 0)}</td>`).join('')}<td><b>${total}</b></td></tr></tbody></table>
+        ${Number(g.extra) ? `<p class="zg-note">Plus ${esc(g.extra)}% extra pieces to cover rejects.${Number(g.plus_extra) ? ` 3XL and bigger: ₹${esc(g.plus_extra)} extra per piece (included in the rates).` : ''}</p>` : Number(g.plus_extra) ? `<p class="zg-note">3XL and bigger: ₹${esc(g.plus_extra)} extra per piece (included in the rates).</p>` : ''}</div>
+      <div class="zg-two">
+        ${block('Fabric', [row('Material', g.material), row('Knit', g.knit), row('GSM', g.gsm), row('Yarn count', g.yarn), row('Washes', (g.washes || []).join(', ') || 'None'),
+          row('Max shrinkage', g.shrink ? `${g.shrink}%` : ''), row('Colour fastness', 'Must not bleed or fade in wash')])}
+        ${block('Stitching and construction', [row('Stitching', g.stitch), row('Special thread', g.thread_on ? (g.thread || 'Yes') : 'No'), row('Neck', g.neck), row('Neck rib', g.rib ? `${g.rib} cm` : ''),
+          row('Body', g.side), row('Hem', g.hem), row('Shoulder taping', yes(g.tape)),
+          ...(hood ? [row('Hood', g.hood), row('Drawstring', g.draw), row('Eyelets', g.eyelet), row('Pocket', g.pocket), row('Cuffs and hem', g.cuff)] : []),
+          row('Instructions', g.stitch_note)])}
+      </div>
+      ${mpts.length ? `<div class="zg-block"><h3>Measurements (${esc(g.unit)}, tolerance ± ${esc(g.tol)})</h3><table class="zg-grid"><thead><tr><th>Measure</th>${msizes.map((z) => `<th>${z}</th>`).join('')}</tr></thead><tbody>
+        ${mpts.map((pt) => `<tr><td>${esc(pt)}</td>${msizes.map((z) => `<td>${esc(((g.measure || {})[z] || {})[pt] || '—')}</td>`).join('')}</tr>`).join('')}</tbody></table>
+        <p class="zg-note">Length is measured from the highest point of the shoulder (HPS). Garment chest is measured flat, 1 inch below the armhole.</p></div>` : ''}
+      ${(g.prints || []).length ? `<div class="zg-block"><h3>Printing</h3><table class="zg-grid"><thead><tr><th>#</th><th>Type</th><th>Placement</th><th>Size (in)</th><th>Colours</th><th>Artwork</th></tr></thead><tbody>
+        ${g.prints.map((pr, i) => `<tr><td>${i + 1}</td><td>${esc(pr.type)}</td><td>${esc(pr.place)}</td><td>${esc(pr.size || '—')}</td><td>${esc(pr.colours || '—')}</td><td>${esc(pr.art || '—')}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <div class="zg-two">
+        ${block('Labels and tags', [row('Wash care label', g.wash_label ? `Yes · ${g.wash_label_pos || ''}` : 'No'), row('Neck label', g.neck_label), row('Back brand logo', g.back_logo === 'None' ? 'None' : `${g.back_logo}${g.back_logo_size ? ` · ${g.back_logo_size}` : ''}`),
+          row('Size tag next to wash care', yes(g.size_tag)), row('Hang tag', yes(g.hang_tag)), row('Barcode / QR sticker', yes(g.barcode)), row('Instructions', g.label_note)])}
+        ${block('Packing', [row('Folding', g.fold), row('Polybag', g.polybag), row('Pieces per carton', g.per_carton), row('Carton marking', g.carton_mark), row('Packaging terms', g.pack_note)])}
+      </div>
+      <div class="zg-two">
+        ${block('Sample and quality', [row('Sample before bulk', g.sample ? `Yes · ${g.sample_type}` : 'No'), row('Sample pieces', g.sample ? g.sample_qty : ''), row('Sample needed by', g.sample && g.sample_by ? day(g.sample_by) : ''),
+          row('Bulk cutting', g.no_cut ? 'Only after our written sample approval' : 'As agreed'), row('Inspection (AQL)', g.aql), row('Late delivery penalty', g.penalty ? `${g.penalty}% of PO value per week` : '')])}
+        ${block('Transport and dispatch', [row('Deliver by', po.delivery_date ? day(po.delivery_date) : ''), row('Transport', g.transport), row('Transporter', g.transporter), row('Freight paid by', g.freight_by),
+          row('Part deliveries', g.partial), row('GST bill required', yes(g.gst_bill)), row('Documents with goods', (g.docs || []).join(', ')), row('Dispatch terms', g.dispatch_note)])}
+      </div>
+    </div>`;
+  }
+  // 4 partner signatures: the PO is valid only when all four have approved it
+  function garmentSignPaper(po, d) {
+    const partners = (state.members || []).filter((m) => m.role === 'partner' && m.active !== false);
+    const votes = po.votes || [];
+    const tm = (x) => new Date(x).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+    const all = partners.length && partners.every((m) => votes.some((v) => v.name === m.name && v.decision === 'approve'));
+    return `<div class="zg-signs">
+      <h3>${all ? 'Signed by all partners · this PO is valid' : 'Partner signatures · valid only when all four have signed'}</h3>
+      <div class="zg-sgrid">${partners.map((m) => { const v = votes.find((x) => x.name === m.name);
+        return `<div class="${v && v.decision === 'approve' ? 'ok' : ''}"><span>${esc(m.name)}</span>${v && v.decision === 'approve'
+          ? `<b>Digitally signed</b><small>${esc(tm(v.at))}${v.note === 'Raised this request' ? ' · made this PO' : ''}</small>`
+          : v && v.decision === 'reject' ? '<b>Rejected</b>' : '<b class="pend">Not signed yet</b>'}</div>`; }).join('')}</div>
+      <div class="zg-vendor"><div><span>Prepared by</span><b>${esc(po.created_by_name)}</b><small>${d(po.created_at)}</small></div>
+        <div><span>Vendor acceptance</span><b>&nbsp;</b><small>Sign, stamp and date, and send a copy back</small></div></div>
     </div>`;
   }
   const PO_CSS = `
@@ -4033,7 +4270,21 @@
     .zpo-appr b{color:#0b8f63}
     .zpo-foot{position:absolute;left:13mm;right:13mm;bottom:6mm;font-size:7.2pt;color:#a8a1bd;text-align:center;border-top:1px solid #f0ecfa;padding-top:2mm}
     .zpo-items tr,.zpo-sums,.zpo-pay,.zpo-sign,.zpo-terms li{break-inside:avoid;page-break-inside:avoid}
-    @page{size:A4;margin:0}@media print{body{margin:0}.zpo{min-height:296mm}}`;
+    @page{size:A4;margin:0}@media print{body{margin:0}.zpo{min-height:296mm}}
+    .zpo-g{margin-top:5mm}.zg-title{margin:0 0 3mm;font-size:11.5pt;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:#06080A;border-top:1.5px solid #ece6ff;padding-top:4mm}
+    .zg-block{margin-bottom:3.5mm;break-inside:avoid}.zg-block h3,.zg-signs h3{margin:0 0 1.5mm;font-size:7.6pt;text-transform:uppercase;letter-spacing:1.2px;color:#06080A}
+    .zg-two{display:grid;grid-template-columns:1fr 1fr;gap:4mm}
+    .zg-kv{width:100%;border-collapse:collapse;font-size:8.3pt}.zg-kv th{text-align:left;font-weight:600;color:#736c8c;padding:1mm 2mm 1mm 0;width:38%;vertical-align:top}.zg-kv td{padding:1mm 0;border-bottom:1px solid #f0ecfa;vertical-align:top}
+    .zg-grid{width:100%;border-collapse:collapse;font-size:8.2pt}.zg-grid th{background:#f7f4ff;font-size:7.4pt;text-transform:uppercase;letter-spacing:.6px;padding:1.4mm 1.6mm;text-align:center}
+    .zg-grid th:first-child,.zg-grid td:first-child{text-align:left}.zg-grid td{padding:1.3mm 1.6mm;border-bottom:1px solid #f0ecfa;text-align:center}.zg-grid small{color:#8a83a3}
+    .zg-grid .zg-tot td{font-weight:800;border-top:1.5px solid #06080A}.zg-sw{display:inline-block;width:3mm;height:3mm;border-radius:1mm;border:1px solid #ccc;margin-right:1.5mm;vertical-align:-.4mm}
+    .zg-note{margin:1.2mm 0 0;font-size:7.8pt;color:#5d5675}
+    .zg-signs{margin-top:7mm;break-inside:avoid}.zg-sgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm}
+    .zg-sgrid div{border:1.5px solid #e6e0f7;border-radius:3mm;padding:2.5mm;min-height:19mm}.zg-sgrid div.ok{border-color:#7FA300;background:#f6fbe6}
+    .zg-sgrid span,.zg-vendor span{display:block;font-size:7.4pt;color:#8a83a3;text-transform:uppercase;letter-spacing:.8px;font-weight:700}.zg-sgrid b{display:block;font-size:9pt;margin-top:1mm}.zg-sgrid b.pend{color:#c2410c}
+    .zg-sgrid small,.zg-vendor small{display:block;color:#8a83a3;font-size:7.4pt}
+    .zg-vendor{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin-top:6mm}.zg-vendor div{border-top:1.5px solid #06080A;padding-top:2mm;font-size:8.8pt}
+`;
 
   function poPrint(po) {
     const w = window.open('', '_blank');
@@ -4052,7 +4303,7 @@
     try {
       // push any block that would be cut by a page edge onto the next page
       const root = host.querySelector('.zpo'); const PH = 1123; const TOPGAP = 45;
-      const blocks = [...root.querySelectorAll('.zpo-items tbody tr, .zpo-sums, .zpo-words, .zpo-pay, .zpo-note, .zpo-terms h3, .zpo-terms li, .zpo-sign')];
+      const blocks = [...root.querySelectorAll('.zpo-items tbody tr, .zpo-sums, .zpo-words, .zpo-pay, .zpo-note, .zg-title, .zpo-g > .zg-block, .zg-two, .zg-signs, .zpo-terms h3, .zpo-terms li, .zpo-sign')];
       for (const el of blocks) {
         const r0 = root.getBoundingClientRect().top; const r = el.getBoundingClientRect();
         const top = r.top - r0; const bottom = r.bottom - r0;
