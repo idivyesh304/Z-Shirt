@@ -18,8 +18,8 @@ select t.expect_error('select save_vendor(''{"category":"plain","name":"Bad GST"
 select (save_vendor('{"category":"plain","name":"Shree Knit Fab","phone":"9876543210","gstin":"24AAACZ1234A1Z1","city":"Ahmedabad"}'::jsonb))->>'id' as v_local \gset
 select (save_vendor('{"category":"dtf","name":"PrintHub Mumbai","phone":"9822233344","gstin":"27ABCDE1234F1Z0"}'::jsonb))->>'id' as v_out \gset
 select (save_vendor('{"category":"plain","name":"Local Tailor","phone":"9811122233","state_code":"24"}'::jsonb))->>'id' as v_unreg \gset
-select t.eq('vendor code by category', (select code from vendors where id = :v_local), 'SV-PT-001');
-select t.eq('second plain vendor gets the next number', (select code from vendors where id = :v_unreg), 'SV-PT-002');
+select t.eq('vendor code by main work (tees = GM)', (select code from vendors where id = :v_local), 'SV-GM-001');
+select t.eq('second garment vendor gets the next number', (select code from vendors where id = :v_unreg), 'SV-GM-002');
 select t.eq('DTF vendor code', (select code from vendors where id = :v_out), 'SV-DTF-001');
 select t.eq('state and PAN read from the GSTIN', (select state_code || ' ' || pan from vendors where id = :v_out), '27 ABCDE1234F');
 select t.expect_error('select save_vendor(''{"category":"plain","name":"Dup","phone":"9876543210","gstin":"24AAACZ1234A1Z1"}'')', 'already exists');

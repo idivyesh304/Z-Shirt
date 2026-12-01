@@ -28,7 +28,7 @@ select t.eq('spec sheet kept', (select tech->>'style' || '/' || (tech->>'gsm') f
 select t.eq('bill-to kept', (select bill_to from po_board where id = :po_id), 'SINDIICAT, Ahmedabad');
 select t.eq('lines are hoodies', (select bool_and(fit = 'hoodie') from po_items where po_id = :po_id), true);
 select t.eq('600 pieces', (select sum(qty) from po_items where po_id = :po_id), 600::numeric);
-select t.eq('10 standard garment terms', (select count(*) from po_terms where po_type = 'garment'), 10::bigint);
+select t.eq('garment terms: 10 standard + 4 from plain tees', (select count(*) from po_terms where po_type = 'garment' and active), 14::bigint);
 select t.eq('no GSTIN: no GST on the PO', (select tax_mode from purchase_orders where id = :po_id), 'none');
 
 \echo '\n== G2. Valid only after all 4 partners sign =='
