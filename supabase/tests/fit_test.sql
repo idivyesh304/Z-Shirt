@@ -65,10 +65,10 @@ select t.eq('received into Regular blank stock', (select qty from blank_stock wh
 :as_mahendra
 select set_batch_stage(:b1, 'ready');
 :as_aaryak
-select t.eq('profit report has a line per fit', (select string_agg(fit, ',' order by fit) from fit_profit), 'oversized,regular');
+select t.eq('profit report has a line per type', (select string_agg(fit, ',' order by fit) from fit_profit), 'hoodie,oversized,regular');
 select t.eq('Regular printed stock counted', (select printed_stock from fit_profit where fit = 'regular'), 5);
 select t.eq('Regular blanks counted', (select blank_stock from fit_profit where fit = 'regular'), 55);
-select t.eq('period summary has both fits', jsonb_array_length(fit_summary(today_ist() - 30, today_ist())), 2);
+select t.eq('period summary has every type', jsonb_array_length(fit_summary(today_ist() - 30, today_ist())), 3);
 select t.eq('product profit carries the fit', (select fit from product_profit where product_id = :p_reg), 'regular');
 :as_mahendra
 select t.eq('employees do not see fit profit', (select count(*) from fit_profit), 0::bigint);

@@ -1161,3 +1161,4 @@ header.top .brand-full .brand-logo { max-width: 92px; height: auto; }
 header.top .ask-pill { flex: 1 1 150px; }
 header.top .top-right { flex: 0 0 auto; gap: 6px; }
 header.top .me-chip { padding-left: 10px; padding-right: 10px; max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fit-pill.hoodie { background: rgba(233, 180, 90, .14); color: var(--orange); border: 1px solid rgba(233, 180, 90, .35); }

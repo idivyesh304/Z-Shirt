@@ -125,11 +125,11 @@
   const coloursOf = (p) => [...new Map(p.variants.map((v) => [v.colour, v.hex])).entries()];
   const isNew = (p) => p.published_at && (Date.now() - new Date(p.published_at)) / 864e5 <= 30;
   const S = () => state.settings;
-  const FIT_NAME = { oversized: 'Oversized', regular: 'Regular Fit' };
-  const fitOf = (p) => (p && p.fit === 'regular' ? 'regular' : 'oversized');
+  const FIT_NAME = { oversized: 'Oversized', regular: 'Regular Fit', hoodie: 'Hoodies' };
+  const fitOf = (p) => (p && (p.fit === 'regular' || p.fit === 'hoodie') ? p.fit : 'oversized');
   const fitName = (p) => FIT_NAME[fitOf(p)];
   const mySizeFor = (p) => state.mySize && ((state.mySize.sizes && state.mySize.sizes[fitOf(p)]) || state.mySize.size);
-  const fitsLive = () => ['oversized', 'regular'].filter((f) => state.products.some((p) => fitOf(p) === f));
+  const fitsLive = () => ['oversized', 'regular', 'hoodie'].filter((f) => state.products.some((p) => fitOf(p) === f));
 
   // marketing source + coupon from the link: ?utm_source=instagram&coupon=ROHAN10
   (() => {
@@ -196,7 +196,7 @@
   }
 
   // ================================================================ search
-  const SYN = { normal: 'regular', slim: 'regular', fitted: 'regular', classic: 'regular', 'regular-fit': 'regular', boxy: 'oversized', tshirt: 'tee', tshirts: 'tee', 't-shirt': 'tee', 't-shirts': 'tee', tees: 'tee', shirt: 'tee', oversize: 'oversized', baggy: 'oversized', loose: 'oversized',
+  const SYN = { hoodies: 'hoodie', hoody: 'hoodie', hoodi: 'hoodie', sweatshirt: 'hoodie', sweatshirts: 'hoodie', normal: 'regular', slim: 'regular', fitted: 'regular', classic: 'regular', 'regular-fit': 'regular', boxy: 'oversized', tshirt: 'tee', tshirts: 'tee', 't-shirt': 'tee', 't-shirts': 'tee', tees: 'tee', shirt: 'tee', oversize: 'oversized', baggy: 'oversized', loose: 'oversized',
     kala: 'black', kaala: 'black', safed: 'white', grey: 'gray', blk: 'black', wht: 'white', cheap: 'under', sale: 'sale', offer: 'sale' };
   const words = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9₹ ]+/g, ' ').split(/\s+/).filter(Boolean);
   function lev(a, b) {
@@ -495,7 +495,7 @@
     $('btnMenu').onclick = () => {
       const grp = (title, rows) => `<div class="s-h">${title}</div><div class="menu-list">${rows.map(([h, l]) => `<a href="${h}">${esc(l)}</a>`).join('')}</div>`;
       const b = openSheet(`<h2>Shop</h2>
-        ${grp('By fit', [['#/shop', 'All tees'], ...fl.map((x) => [`#/shop?fit=${x}`, `${FIT_NAME[x]} tees`])])}
+        ${grp('By fit', [['#/shop', 'All tees'], ...fl.map((x) => [`#/shop?fit=${x}`, x === 'hoodie' ? 'Hoodies' : `${FIT_NAME[x]} tees`])])}
         ${plain ? grp('Pure Essence, plain tees', [['#/shop?line=plain&fit=oversized', 'Oversized tees'], ['#/shop?line=plain&fit=regular', 'Regular fit tees']]) : ''}
         ${grp('Collections', [...colls.map((t) => [`#/shop?tag=${t}`, TAGS[t]]), ...cats.map(([s2, n]) => [`#/shop?c=${s2}`, n]), ...(state.bundles.length ? [['#/shop?tag=combo', 'Combos']] : []), ['#/shop?tag=sale', 'Sale'], ['#/shop?tag=under', 'Under ₹599']])}
         ${grp('Help', [['#/track', 'Track my order'], ['#/help', 'Size guide, returns and FAQs'], ['#/account', 'My account']])}`, { title: 'Menu' });
@@ -643,7 +643,7 @@
   const listParams = () => {
     const pr = route.params;
     const arr = (k) => (pr[k] ? pr[k].split(',').filter(Boolean) : []);
-    return { line: pr.line === 'plain' || pr.line === 'designed' ? pr.line : '', fit: pr.fit === 'regular' || pr.fit === 'oversized' ? pr.fit : '', q: pr.q || '', c: arr('c'), t: arr('t'), col: arr('col'), sz: arr('sz'), pmin: Number(pr.pmin) || 0, pmax: Number(pr.pmax) || 0,
+    return { line: pr.line === 'plain' || pr.line === 'designed' ? pr.line : '', fit: ['regular', 'oversized', 'hoodie'].includes(pr.fit) ? pr.fit : '', q: pr.q || '', c: arr('c'), t: arr('t'), col: arr('col'), sz: arr('sz'), pmin: Number(pr.pmin) || 0, pmax: Number(pr.pmax) || 0,
       off: Number(pr.off) || 0, r: Number(pr.r) || 0, stock: pr.stock === '1', tag: pr.tag || '', sort: pr.sort || 'rec' };
   };
   function listHash(f) {
@@ -900,6 +900,7 @@
   // side-by-side silhouettes with the real L measurements of both fits
   function fitExplain(p, hex) {
     const f = fitOf(p);
+    if (f === 'hoodie') return ''; // the tee fit comparison does not apply to hoodies
     const L = (fit) => guideRows(fit).find((r) => r.size === 'L') || {};
     const other = f === 'regular' ? 'oversized' : 'regular';
     const twin = state.products.find((x) => fitOf(x) === other && available(x));

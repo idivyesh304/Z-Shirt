@@ -220,20 +220,23 @@
   const partners = () => state.members.filter((m) => m.role === 'partner' && m.active);
   const memberName = (id) => (state.members.find((m) => m.id === id) || {}).name || '—';
   const isPartner = () => state.me && state.me.role === 'partner';
-  const variantLabel = (vid) => { const v = state.stock.find((s) => s.variant_id === Number(vid)); return v ? `${v.product_name} · ${v.colour} / ${v.size}${v.fit === 'regular' ? ' · Regular Fit' : ''}` : `#${vid}`; };
+  const variantLabel = (vid) => { const v = state.stock.find((s) => s.variant_id === Number(vid)); return v ? `${v.product_name} · ${v.colour} / ${v.size}${v.fit && v.fit !== 'oversized' ? ` · ${fitLabel(v.fit)}` : ''}` : `#${vid}`; };
   const fitOfVariant = (vid) => (state.stock.find((s) => s.variant_id === Number(vid)) || {}).fit;
-  const hasRegular = () => state.stock.some((v) => v.fit === 'regular');
-  const fitTag = (fit) => (hasRegular() ? ` <span class="fit-pill ${fit === 'regular' ? 'regular' : 'oversized'}">${fit === 'regular' ? 'Regular Fit' : 'Oversized'}</span>` : '');
+  const hasRegular = () => state.stock.some((v) => v.fit && v.fit !== 'oversized'); // more than one product type in stock
+  const fitKey = (fit) => (FITS.some(([k]) => k === fit) ? fit : 'oversized');
+  const fitTag = (fit) => (hasRegular() ? ` <span class="fit-pill ${fitKey(fit)}">${fitLabel(fit)}</span>` : '');
   const fitCompare = (rows) => {
     if (!rows || !rows.length) return '';
     const by = Object.fromEntries(rows.map((r) => [r.fit, r]));
-    const o = by.oversized || {}, r = by.regular || {};
+    // a column per product type that has anything (Oversized and Regular always, Hoodie once it exists)
+    const cols = FITS.filter(([k]) => k !== 'hoodie' || (by.hoodie && (Number(by.hoodie.units_sold) || Number(by.hoodie.printed_stock) || Number(by.hoodie.blank_stock) || Number(by.hoodie.live_designs))))
+      .map(([k, l]) => [by[k] || {}, k, l]);
     const cell = (x, k, fmt) => `<td class="r">${fmt(x[k])}</td>`;
     const money = (v) => esc(inr(v || 0)), n = (v) => esc(String(v || 0)), pct = (v) => (v == null ? '—' : `${v}%`);
-    const rowsDef = [['Tees sold', 'units_sold', n], ['Revenue (after discounts)', 'revenue', money], ['Cost of tees', 'cost', money], ['Gross profit', 'profit', (v) => signed(v || 0)], ['Margin', 'margin_pct', pct],
-      ['Printed stock now', 'printed_stock', n], ['  worth at cost', 'printed_stock_value', money], ['Blank tees now', 'blank_stock', n], ['  worth at cost', 'blank_stock_value', money]];
-    return `<div class="card table-wrap fit-compare"><table><thead><tr><th></th><th class="r"><span class="fit-pill oversized">Oversized</span></th><th class="r"><span class="fit-pill regular">Regular Fit</span></th></tr></thead><tbody>
-      ${rowsDef.map(([l, k, f]) => `<tr><td${l.startsWith('  ') ? ' class="muted"' : ''}>${esc(l.trim())}</td>${cell(o, k, f)}${cell(r, k, f)}</tr>`).join('')}</tbody></table></div>`;
+    const rowsDef = [['Pieces sold', 'units_sold', n], ['Revenue (after discounts)', 'revenue', money], ['Cost of pieces', 'cost', money], ['Gross profit', 'profit', (v) => signed(v || 0)], ['Margin', 'margin_pct', pct],
+      ['Printed stock now', 'printed_stock', n], ['  worth at cost', 'printed_stock_value', money], ['Plain stock now', 'blank_stock', n], ['  worth at cost', 'blank_stock_value', money]];
+    return `<div class="card table-wrap fit-compare"><table><thead><tr><th></th>${cols.map(([, k, l]) => `<th class="r"><span class="fit-pill ${k}">${esc(l)}</span></th>`).join('')}</tr></thead><tbody>
+      ${rowsDef.map(([l, k, f]) => `<tr><td${l.startsWith('  ') ? ' class="muted"' : ''}>${esc(l.trim())}</td>${cols.map(([x]) => cell(x, k, f)).join('')}</tr>`).join('')}</tbody></table></div>`;
   };
   const productName = (pid) => { const v = state.stock.find((s) => s.product_id === Number(pid)); return v ? v.product_name : `#${pid}`; };
 
@@ -550,7 +553,7 @@
       T('Ads & influencers report', 'Spend and what it brought', 'chart', 'rep:ads', { p: 1, kw: 'ads meta campaign spend' }),
       T('Cash forecast', 'Next 3 months', 'chart', 'rep:forecast', { p: 1, kw: 'forecast future cash next months' }),
       T('Investor view', 'Ownership and capital', 'chart', 'rep:investor', { p: 1, kw: 'investor ownership capital' }),
-      T('Profit per tee', 'Oversized vs Regular fit', 'tag', 'rep:profit', { p: 1, kw: 'profit per tee margin oversized regular' }),
+      T('Profit per tee', 'Oversized, Regular fit, Hoodie', 'tag', 'rep:profit', { p: 1, kw: 'profit per tee margin oversized regular hoodie' }),
       T('Best sellers', 'What sells most', 'star', 'rep:demand', { kw: 'best seller top demand popular' }),
     ].filter(seeTile).map((t) => ({ ...t, room: ROOM_NAME[t.to.startsWith('rep:') ? (P ? 'hisaab' : 'team') : t.to === 'more:hr' ? 'team' : 'counter'] || 'Aaj', rk: 'x' }));
     if (P) { // partner names find their share: "Jigar ka hisaab"
@@ -619,7 +622,7 @@
       // tees: every word must match the tee (name, code, colour, fit) and size words pick the sizes
       const sizeToks = raw0.split(/\s+/).filter((w) => SIZE_WORDS.has(w)).map((w) => w.toUpperCase().replace(/^2XL$/, 'XXL'));
       const teeToks = toks.filter((w) => !SIZE_WORDS.has(w) && !FILLER.has(w) && !['tee', 'stock', 'qr', 'tag', 'price'].includes(w));
-      const fitWord = (v) => (v.fit === 'regular' ? 'regular fit' : 'oversized');
+      const fitWord = (v) => fitLabel(v.fit).toLowerCase();
       const byProduct = new Map();
       (state.stock || []).filter((v) => v.product_active !== false).forEach((v) => {
         const hay = `${v.product_name} ${v.sku || ''} ${v.colour || ''} ${fitWord(v)} ${v.category || ''}`.toLowerCase();
@@ -638,7 +641,7 @@
         sec('Orders', orders.length, orders.map((o) => row(`data-o="${o.id}"`, `${esc(o.order_no)} · ${esc(o.customer_name || 'Walk-in')}`,
           `${esc(day(o.created_at))} · ${o.pieces} pc${o.customer_phone ? ` · ${esc(o.customer_phone)}` : ''}`, `${esc(inr(o.total))}<small>${esc(o.status)}</small>`)).join('')),
         sec('Tees', tees.length, tees.map((g) => row(`data-p="${g.v.product_id}"`, esc(g.v.product_name),
-          `${esc(fitWord(g.v) === 'oversized' ? 'Oversized' : 'Regular fit')}${sizeToks.length ? ` · ${esc(g.sizes.slice(0, 4).join(', '))}` : g.v.sku ? ` · ${esc(g.v.sku)}` : ''}`, `${g.pcs} pcs<small>${esc(inr(g.v.price))}</small>`)).join('')),
+          `${esc(fitLabel(g.v.fit))}${sizeToks.length ? ` · ${esc(g.sizes.slice(0, 4).join(', '))}` : g.v.sku ? ` · ${esc(g.v.sku)}` : ''}`, `${g.pcs} pcs<small>${esc(inr(g.v.price))}</small>`)).join('')),
         sec('Customers', customers.length, customers.map((c) => row(`data-c="${esc(c.phone || c.name)}"`, esc(c.name || 'No name'),
           `${esc(c.phone || '')} · ${c.orders} order${c.orders === 1 ? '' : 's'}`, `${esc(inr(c.spend))}<small>see orders</small>`)).join('')),
         sec('Vendors', vendors.length, vendors.map((v) => row(`data-v="${v.id}"`, esc(v.name), `${esc(v.code || '')}${v.city ? ` · ${esc(v.city)}` : ''}${v.phone ? ` · ${esc(v.phone)}` : ''}`)).join('')),
@@ -892,7 +895,7 @@
       const STEP = { placed: ['Confirm', 'lime'], confirmed: ['Pack', 'lime'], packed: ['Ship', 'cyan'] };
       const itemsTxt = (o) => (o.items || []).map((i) => `${i.qty}× ${i.name}${i.variant ? ` · ${i.variant}` : ''}`).join(', ');
       const lowRows = [
-        ...low.sort((x, y) => x.stock - y.stock).map((s) => ({ n: s.stock, t: s.product_name, d: `${s.colour || ''} · ${s.size}${s.fit === 'regular' ? ' · Regular' : ''}`, k: 'Printed' })),
+        ...low.sort((x, y) => x.stock - y.stock).map((s) => ({ n: s.stock, t: s.product_name, d: `${s.colour || ''} · ${s.size}${s.fit && s.fit !== 'oversized' ? ` · ${fitLabel(s.fit)}` : ''}`, k: 'Printed' })),
         ...lowBlanks.sort((x, y) => x.qty - y.qty).map((b) => ({ n: b.qty, t: `Blank ${b.fit_label || 'tee'}`, d: `${b.colour} · ${b.size}`, k: 'Blank' })),
       ];
       const otherJobs = actions.filter((x) => !['to confirm', 'to pack', 'to ship', 'printed sizes running low', 'blank tee sizes running low'].includes(x[2]));
@@ -1090,7 +1093,7 @@
   };
 
   function orderCard(o) {
-    const items = (o.items || []).map((i) => `${i.qty}× ${i.name} (${i.variant}${hasRegular() ? ` · ${fitOfVariant(i.variant_id) === 'regular' ? 'Regular' : 'Oversized'}` : ''})`).join(', ');
+    const items = (o.items || []).map((i) => `${i.qty}× ${i.name} (${i.variant}${hasRegular() ? ` · ${fitLabel(fitOfVariant(i.variant_id))}` : ''})`).join(', ');
     const nx = NEXT[o.status];
     return `
       <div class="card order" data-id="${o.id}">
@@ -1295,7 +1298,7 @@
     }
     const products = [...new Map(state.stock.filter((v) => v.published && v.product_active && v.active).map((v) => [v.product_id, v])).values()];
     const term = s.search.trim().toLowerCase();
-    const shown = products.filter((p) => !term || `${p.product_name} ${p.fit === 'regular' ? 'regular fit' : 'oversized'}`.toLowerCase().includes(term) ||
+    const shown = products.filter((p) => !term || `${p.product_name} ${fitLabel(p.fit).toLowerCase()}`.toLowerCase().includes(term) ||
       state.stock.some((v) => v.product_id === p.product_id && v.colour.toLowerCase().includes(term)));
     const cart = s.cart.map((c) => ({ ...c, v: state.stock.find((x) => x.variant_id === c.variant_id) })).filter((c) => c.v);
     const sub = cart.reduce((t, c) => t + c.v.price * c.qty, 0);
@@ -1322,7 +1325,7 @@
 
       <h2>This ${store_ ? 'sale' : 'order'}</h2>
       <div class="card">
-        ${cart.length ? cart.map((l) => `<div class="cart-line"><div class="grow"><b>${esc(l.v.product_name)}</b><div class="muted">${esc(l.v.colour)} / ${esc(l.v.size)}${hasRegular() ? ` · ${l.v.fit === 'regular' ? 'Regular Fit' : 'Oversized'}` : ''}</div></div>
+        ${cart.length ? cart.map((l) => `<div class="cart-line"><div class="grow"><b>${esc(l.v.product_name)}</b><div class="muted">${esc(l.v.colour)} / ${esc(l.v.size)}${hasRegular() ? ` · ${fitLabel(l.v.fit)}` : ''}</div></div>
           <div class="stepper"><button data-dec="${l.variant_id}" aria-label="One less">−</button><span>${l.qty}</span><button data-inc="${l.variant_id}" aria-label="One more">+</button></div>
           <span class="amt" style="min-width:72px;text-align:right">${esc(inr(l.v.price * l.qty))}</span></div>`).join('') : '<div class="muted">Tap a size above to add it.</div>'}
         ${maxDisc && !s.coupon ? `<label>Discount</label><div class="chipset">${[0, 5, 10, 15, 20, 25, 30, 40, 50].filter((d) => d <= maxDisc).map((d) => `<button data-disc="${d}" class="${s.discount === d ? 'on' : ''}">${d ? `${d}%` : 'None'}</button>`).join('')}</div>` : ''}
@@ -1524,9 +1527,9 @@
       <p class="sub">${totalPieces} pieces in stock · worth ${esc(inr(value))} at selling price. Tap any number to add pieces.
         ${state.stock.some((v) => v.waiting > 0) ? `<br><b style="color:var(--cyan)">${state.stock.reduce((t, v) => t + Number(v.waiting || 0), 0)} customers waiting for a restock alert</b> (sizes marked with a dot).` : ''}</p>
       <div class="actions" style="margin:0 0 16px"><button class="btn" id="newProd">+ New product</button><button class="btn outline" id="toPo">Purchase orders</button></div>
-      <div class="chipset fit-tabs" style="margin:0 0 16px">${[['all', 'All fits', pcs('oversized') + pcs('regular')], ...FITS.map(([f, l]) => [f, l, pcs(f)])].map(([f, l, n]) => `<button data-ff="${f}" class="${ff === f ? 'on' : ''}">${esc(l)} · ${n}</button>`).join('')}</div>
+      <div class="chipset fit-tabs" style="margin:0 0 16px">${[['all', 'All types', FITS.reduce((t, [f]) => t + pcs(f), 0)], ...FITS.map(([f, l]) => [f, l, pcs(f)])].map(([f, l, n]) => `<button data-ff="${f}" class="${ff === f ? 'on' : ''}">${esc(l)} · ${n}</button>`).join('')}</div>
       <div class="card blanks-card">
-        <div class="row"><div><b>Blank tees (before printing)</b><div class="muted">${FITS.map(([f, l]) => `${blanks.filter((b) => (b.fit || 'oversized') === f).reduce((t, b) => t + Math.max(0, b.qty), 0)} ${l}`).join(' · ')} · used automatically when a batch of the same fit starts printing</div></div></div>
+        <div class="row"><div><b>Plain stock: tees and hoodies (before printing)</b><div class="muted">${FITS.map(([f, l]) => `${blanks.filter((b) => (b.fit || 'oversized') === f).reduce((t, b) => t + Math.max(0, b.qty), 0)} ${l}`).join(' · ')} · used automatically when a batch of the same fit starts printing</div></div></div>
         ${blankFits.length ? blankFits.map(([f, l]) => `<div class="fit-head"><span class="fit-pill ${f}">${esc(l)}</span></div>${blankMatrix(blanks.filter((b) => (b.fit || 'oversized') === f))}`).join('')
           : '<div class="muted" style="margin-top:8px">No plain tees in this fit yet. Add your first purchase.</div>'}
         <div class="actions"><button class="btn small" data-blank="purchase">+ Bought blanks</button><button class="btn small outline" data-dmg="blank" style="color:var(--pink)">Damaged blanks</button></div>
@@ -1618,7 +1621,7 @@
       b.onclick = async () => {
         const buy = b.dataset.blank === 'purchase';
         const v = await ask({ title: buy ? 'Blank tees bought' : 'Damaged blank tees', fields: [
-          { name: 'fit', label: 'Fit', type: 'select', value: ff === 'regular' ? 'regular' : 'oversized', options: FITS },
+          { name: 'fit', label: 'Type', type: 'select', value: FITS.some(([k]) => k === ff) ? ff : 'oversized', options: FITS },
           { name: 'colour', label: 'Colour', value: 'Black', required: true }, { name: 'size', label: 'Size', type: 'select', value: 'L', options: PRESET_SIZES.map((z) => [z, z]) },
           { name: 'qty', label: 'Pieces', type: 'number', required: true }, ...(buy ? [{ name: 'cost', label: 'Total cost (₹, optional)', type: 'number' }] : []),
           { name: 'note', label: buy ? 'Supplier / bill no.' : 'What happened?' }], ok: 'Save' });
@@ -1701,8 +1704,10 @@
   const PRESET_COLOURS = [['Black', '#0b0b0c'], ['White', '#ffffff'], ['Bone', '#e9e4d8'], ['Grey Melange', '#9a9a9f'], ['Navy', '#1b2a4a'], ['Olive', '#5b6236'],
     ['Maroon', '#6b1020'], ['Beige', '#d6c3a1'], ['Lavender', '#b9a6e0'], ['Lime', '#c6ff00'], ['Hot Pink', '#ff2e88'], ['Sky Blue', '#8cc8f0']];
   const PRESET_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
-  const FITS = [['oversized', 'Oversized'], ['regular', 'Regular Fit']];
-  const fitLabel = (f) => (f === 'regular' ? 'Regular Fit' : 'Oversized');
+  // product types: tees in two fits, and hoodies
+  const FITS = [['oversized', 'Oversized'], ['regular', 'Regular Fit'], ['hoodie', 'Hoodie']];
+  const fitLabel = (f) => (f === 'regular' ? 'Regular Fit' : f === 'hoodie' ? 'Hoodie' : 'Oversized');
+  const FIT_TYPE = { oversized: 'Oversized Tee', regular: 'Regular Fit Tee', hoodie: 'Hoodie' };
   const LABELS = [['new', 'New arrival'], ['premium', 'Premium'], ['bestseller', 'Bestseller'], ['limited', 'Limited edition'], ['restocked', 'Restocked'], ['prebook', 'Pre-book'], ['coming_soon', 'Coming soon'], ['none', 'No label']];
   const LABEL_HELP = { new: 'Shows in New arrivals', premium: 'Premium collection', bestseller: 'Pinned with bestsellers', limited: 'Few pieces, never restocked', restocked: 'Back in stock', prebook: 'Customers order now, you make it', coming_soon: 'Visible, cannot be ordered yet' };
   const labelName = (l) => (LABELS.find((x) => x[0] === (l || 'none')) || LABELS[LABELS.length - 1])[1];
@@ -1751,7 +1756,7 @@
     const localDT = (iso) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16) : '');
     const f = {
       line: (prod && prod.line) || 'designed',
-      fit: (prod && prod.fit) || (state.fitFilter === 'regular' ? 'regular' : 'oversized'),
+      fit: (prod && prod.fit) || (FITS.some(([k]) => k === state.fitFilter) ? state.fitFilter : 'oversized'),
       name: prod ? prod.name : '', cat: prod && prod.category_id ? String(prod.category_id) : '', type: prod ? prod.type : 'Oversized Tee',
       desc: prod ? prod.description : '', highlights: (d.highlights || []).join('\n'),
       labels: new Set(prod ? [badgeOf({ labels: prod.labels && prod.labels.length ? prod.labels : [prod.shop_label] })].filter((x) => x !== 'none') : []),
@@ -1783,14 +1788,14 @@
 
         ${step(1, 'What is it?')}
         <div class="fit-choose">${[['designed', 'Designed tee', 'Printed with a design'], ['plain', 'Pure Essence', 'Plain tee, no design, listed by colour']].map(([k, l, s2]) => `<button type="button" data-line="${k}" class="${f.line === k ? 'on' : ''}"><b>${l}</b><span>${s2}</span></button>`).join('')}</div>
-        <div class="fit-choose" style="margin-top:10px">${FITS.map(([k, l]) => `<button type="button" data-fit="${k}" class="${f.fit === k ? 'on' : ''}"><b>${l}</b><span>${k === 'regular' ? 'True to size, classic shoulder' : 'Dropped shoulder, boxy and long'}</span></button>`).join('')}</div>
+        <div class="fit-choose" style="margin-top:10px">${FITS.map(([k, l]) => `<button type="button" data-fit="${k}" class="${f.fit === k ? 'on' : ''}"><b>${l}</b><span>${k === 'regular' ? 'True to size, classic shoulder' : k === 'hoodie' ? 'Hooded, heavier fleece' : 'Dropped shoulder, boxy and long'}</span></button>`).join('')}</div>
 
         ${step(2, 'Name and category')}
         <label for="pName">Name</label><input id="pName" data-k="name" value="${esc(f.name)}" placeholder="${f.line === 'plain' ? `Pure Essence ${fitLabel(f.fit)}` : 'e.g. Kesari Sunset'}">
         ${f.line === 'plain' ? '<div class="hint">In the shop every colour shows as its own tee, named by colour, under Pure Essence.</div>' : ''}
         <div class="row2">
           <div><label for="pCat">Category</label><select id="pCat" data-k="cat"><option value="">None</option>${state.categories.map((c) => `<option value="${c.id}" ${f.cat === String(c.id) ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="new">+ New category</option></select></div>
-          <div><label for="pType">Type</label><input id="pType" data-k="type" value="${esc(f.type)}" list="types"><datalist id="types"><option>Oversized Tee</option><option>Regular Fit Tee</option><option>Graphic Tee</option><option>Hoodie</option><option>Sweatshirt</option></datalist></div>
+          <div><label for="pType">Type</label><input id="pType" data-k="type" value="${esc(f.type)}" list="types"><datalist id="types"><option>Oversized Tee</option><option>Regular Fit Tee</option><option>Hoodie</option><option>Graphic Tee</option><option>Hoodie</option><option>Sweatshirt</option></datalist></div>
         </div>
 
         ${step(3, 'Badge', 'Pick one, or none')}
@@ -1824,7 +1829,7 @@
         ${step(P ? 6 : 5, 'Product details', 'Shown on the shop page')}
         <div class="row2">
           <div><label for="pFabric">Fabric</label><input id="pFabric" data-k="fabric" value="${esc(f.fabric)}" placeholder="100% Cotton"></div>
-          <div><label for="pGsm">GSM</label><input id="pGsm" data-k="gsm" type="number" inputmode="numeric" value="${esc(f.gsm)}" placeholder="${f.fit === 'regular' ? '180' : '240'}"></div>
+          <div><label for="pGsm">GSM</label><input id="pGsm" data-k="gsm" type="number" inputmode="numeric" value="${esc(f.gsm)}" placeholder="${f.fit === 'regular' ? '180' : f.fit === 'hoodie' ? '320' : '240'}"></div>
         </div>
         <div class="row2">
           <div><label for="pNeck">Neck</label><select id="pNeck" data-k="neck">${opt(NECKS, f.neck)}</select></div>
@@ -1890,7 +1895,7 @@
         x.onclick = async () => {
           f.fit = x.dataset.fit;
           if (!prod && /^Pure Essence/.test(f.name)) f.name = `Pure Essence ${fitLabel(f.fit)}`;
-          if (['', 'Oversized Tee', 'Regular Fit Tee'].includes(f.type.trim())) f.type = f.fit === 'regular' ? 'Regular Fit Tee' : 'Oversized Tee';
+          if (['', 'Oversized Tee', 'Regular Fit Tee', 'Hoodie'].includes(f.type.trim())) f.type = FIT_TYPE[f.fit] || 'Oversized Tee';
           blankRows = await blanksFor(); redraw();
         };
       });
@@ -2078,7 +2083,7 @@
   ];
   const VISIT_FACTS = [
     ['moq_design', 'MOQ per design', 'pcs'], ['moq_colour', 'MOQ per colour', 'pcs'],
-    ['rate_os', 'Rate · oversized tee', '₹/pc'], ['rate_rf', 'Rate · regular tee', '₹/pc'],
+    ['rate_os', 'Rate · oversized tee', '₹/pc'], ['rate_rf', 'Rate · regular tee', '₹/pc'], ['rate_hd', 'Rate · hoodie', '₹/pc'],
     ['rate_print', 'Print rate', '₹/pc'], ['rate_hoodie', 'Rate · hoodie', '₹/pc'],
     ['sample_cost', 'Sample cost', '₹'], ['sample_days', 'Sample time', 'days'],
     ['prod_days', 'Production time', 'days'], ['capacity', 'Daily capacity', 'pcs/day'],
@@ -2151,7 +2156,7 @@
     }
     body.innerHTML = list.map((r) => {
       const f = r.facts || {}; const s = visitScore(r);
-      const keys = [f.moq_design && `MOQ ${f.moq_design}`, f.rate_os && `Oversized ${money(f.rate_os)}`, f.rate_rf && `Regular ${money(f.rate_rf)}`, f.sample_days && `Sample ${f.sample_days}d`, f.prod_days && `Bulk ${f.prod_days}d`].filter(Boolean);
+      const keys = [f.moq_design && `MOQ ${f.moq_design}`, f.rate_os && `Oversized ${money(f.rate_os)}`, f.rate_rf && `Regular ${money(f.rate_rf)}`, f.rate_hd && `Hoodie ${money(f.rate_hd)}`, f.sample_days && `Sample ${f.sample_days}d`, f.prod_days && `Bulk ${f.prod_days}d`].filter(Boolean);
       const ph = (r.whatsapp || r.phone || '').replace(/\D/g, '').slice(-10);
       return `<div class="card vv-card" data-id="${r.id}">
         <div class="row"><div><b class="vv-name">${esc(r.name)}</b>${r.verdict ? ` <span class="pill ${VERDICT[r.verdict][1]}">${VERDICT[r.verdict][0]}</span>` : ''}</div>${s ? `<span class="vv-score">${s}<small>/5</small></span>` : ''}</div>
@@ -3659,10 +3664,10 @@
       ${type === 'plain' ? `<h2>Fabric and fit</h2><div class="card">
         <div class="row2"><label>Fabric<select id="sFab">${['100% Cotton', 'Cotton-Poly 60/40', 'Polyester', 'French terry', 'Heavyweight cotton'].map((o) => `<option ${spec.fabric === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
           <label>GSM<input id="sGsm" type="number" inputmode="numeric" value="${esc(spec.gsm)}"></label></div>
-        <div class="row2"><label>Fit<select id="sFit">${['Oversized', 'Drop shoulder', 'Boxy', 'Regular Fit'].map((o) => `<option ${spec.fit === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+        <div class="row2"><label>Fit<select id="sFit">${['Oversized', 'Drop shoulder', 'Boxy', 'Regular Fit', 'Hoodie'].map((o) => `<option ${spec.fit === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
           <label>Neck<select id="sNeck">${['Round neck', 'Crew neck rib', 'Polo', 'V neck', 'Henley'].map((o) => `<option ${spec.neck === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label></div>
         <label>Sleeve<select id="sSleeve">${['Half sleeve', 'Full sleeve', 'Sleeveless'].map((o) => `<option ${spec.sleeve === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
-        <div class="hint">Regular Fit lands in the Regular blank stock when received; every other fit lands in Oversized.</div>
+        <div class="hint">Regular Fit lands in Regular plain stock and Hoodie in Hoodie plain stock when received; every other fit lands in Oversized.</div>
         <div class="hint">Garments up to ₹${esc(gstHigh)} a piece carry ${esc(state.settings.gst_rate_low ?? 5)}% GST; above that ${esc(state.settings.gst_rate_high ?? 18)}%. The GST % fills in from the rate.</div></div>` : ''}
       <h2>${type === 'plain' ? 'Colours and sizes' : 'Items'}</h2>
       <div id="poRows"></div>
@@ -3696,7 +3701,7 @@
         const sp = { fabric: fab, gsm, fit, neck, sleeve };
         rows.forEach((r) => SIZES.forEach((z) => {
           const qy = (r.sizes || {})[z];
-          if (qy > 0) out.push({ description: `${fit} tee · ${gsm} GSM ${fab} · ${neck}, ${sleeve} · ${r.colour || 'Colour'} · ${z}`, specs: sp, hsn: r.hsn, unit: 'pcs', qty: qy, rate: r.rate, gst_rate: r.gst_rate, disc_pct: r.disc_pct, colour: r.colour, colour_hex: r.hex, size: z, fit: /^regular/i.test(fit) ? 'regular' : 'oversized' });
+          if (qy > 0) out.push({ description: `${/hood/i.test(fit) ? 'Hoodie' : `${fit} tee`} · ${gsm} GSM ${fab} · ${neck}, ${sleeve} · ${r.colour || 'Colour'} · ${z}`, specs: sp, hsn: r.hsn, unit: 'pcs', qty: qy, rate: r.rate, gst_rate: r.gst_rate, disc_pct: r.disc_pct, colour: r.colour, colour_hex: r.hex, size: z, fit: /^regular/i.test(fit) ? 'regular' : 'oversized' });
         }));
       } else {
         rows.forEach((r) => {
@@ -4274,7 +4279,7 @@
       </div>
       <h2>Profit & loss</h2>
       <div class="card report">${pnl}<div class="actions"><button class="btn small outline" id="finPrint">${NATIVE ? 'Share' : 'Print / PDF'}</button></div></div>
-      <h2>Oversized vs Regular Fit</h2>
+      <h2>By type: Oversized, Regular Fit, Hoodie</h2>
       <div id="byFit"><div class="card"><div class="muted">Loading…</div></div></div>
       <h2>Profit per tee</h2>
       <div id="perTee" class="card"><div class="muted">Loading…</div></div>
@@ -4377,7 +4382,7 @@
     const draw = () => {
       const vars = state.stock.filter((v) => v.product_id === pid && v.active).sort((x, y) => x.colour.localeCompare(y.colour) || sizeSort(x.size, y.size));
       const body = panel(`<h1 style="margin-top:14px">${b ? `Edit ${esc(b.code)}` : 'New production batch'}</h1>
-        <label for="bProd">Product</label><select id="bProd" ${b ? 'disabled' : ''}>${products.map((p) => `<option value="${p.product_id}" ${p.product_id === pid ? 'selected' : ''}>${esc(p.product_name)}${hasRegular() ? ` · ${p.fit === 'regular' ? 'Regular Fit' : 'Oversized'}` : ''}</option>`).join('')}</select>
+        <label for="bProd">Product</label><select id="bProd" ${b ? 'disabled' : ''}>${products.map((p) => `<option value="${p.product_id}" ${p.product_id === pid ? 'selected' : ''}>${esc(p.product_name)}${hasRegular() ? ` · ${fitLabel(p.fit)}` : ''}</option>`).join('')}</select>
         <div class="hint">Plain tees are taken from the blank stock of the same fit when printing starts.</div>
         <label>Pieces per size</label>
         <div class="qty-grid">${vars.map((v) => `<label class="qty-cell"><span><span class="dot-c" style="background:${esc(v.colour_hex)}"></span>${esc(v.colour)} ${esc(v.size)}</span>
@@ -4783,7 +4788,7 @@
         <div class="grid"><div class="stat"><div class="k">Gross profit</div><div class="v">${signed(tot.profit)}</div></div><div class="stat"><div class="k">Margin</div><div class="v">${tot.rev ? Math.round((tot.profit / tot.rev) * 100) : 0}%</div></div>
           <div class="stat"><div class="k">Profit per tee</div><div class="v">${esc(inr(tot.units ? Math.round(tot.profit / tot.units) : 0))}</div></div><div class="stat"><div class="k">Tees sold</div><div class="v">${tot.units}</div></div></div>
         ${noCost.length ? `<div class="card warnbox" style="margin-top:12px">${noCost.length} product(s) have no cost price, so their profit looks too high: ${noCost.map((p) => esc(p.name)).join(', ')}. Set it in Stock → Edit.</div>` : ''}
-        <h2>Oversized vs Regular Fit</h2>${fitCompare(fits)}
+        <h2>By type: Oversized, Regular Fit, Hoodie</h2>${fitCompare(fits)}
         <h2>By drop</h2>${drops.length ? bars(drops, 'profit', (d) => d.drop_name) : '<div class="empty">No sales yet.</div>'}
         <div class="card table-wrap" style="margin-top:10px"><table><thead><tr><th>Drop</th><th class="r">Tees</th><th class="r">Revenue</th><th class="r">Margin</th></tr></thead><tbody>
           ${drops.map((d) => `<tr><td>${esc(d.drop_name)}</td><td class="r">${d.units_sold}</td><td class="r">${esc(inr(d.revenue))}</td><td class="r">${d.margin_pct ?? '—'}%</td></tr>`).join('')}</tbody></table></div>
